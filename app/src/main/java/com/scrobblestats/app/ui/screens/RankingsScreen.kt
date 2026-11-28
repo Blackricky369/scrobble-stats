@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,19 +53,26 @@ import androidx.compose.ui.unit.dp
 import com.scrobblestats.app.domain.ItemKind
 import com.scrobblestats.app.domain.RankedItem
 import com.scrobblestats.app.domain.StatsSnapshot
+import com.scrobblestats.app.R
 import com.scrobblestats.app.ui.components.Artwork
+import com.scrobblestats.app.ui.components.RankMovement
+import com.scrobblestats.app.ui.components.rankMovementDescription
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import com.scrobblestats.app.ui.components.EmptyHint
 import com.scrobblestats.app.ui.components.fmt
 import com.scrobblestats.app.ui.components.pct
 import com.scrobblestats.app.ui.theme.Amoled
 import com.scrobblestats.app.ui.theme.LocalAccent
 
-private enum class Sort(val label: String) { PLAYS_DESC("Meiste Plays"), PLAYS_ASC("Wenigste Plays"), NAME_ASC("Name A–Z"), NAME_DESC("Name Z–A") }
+private enum class Sort(val labelRes: Int) { PLAYS_DESC(R.string.sort_plays_desc), PLAYS_ASC(R.string.sort_plays_asc), NAME_ASC(R.string.sort_name_asc), NAME_DESC(R.string.sort_name_desc) }
 
 @Composable
-fun RankingsScreen(stats: StatsSnapshot?) {
+fun RankingsScreen(stats: StatsSnapshot?, onOpenItem: ((RankedItem) -> Unit)? = null) {
     val accent = LocalAccent.current
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(Sort.PLAYS_DESC) }
     var sortOpen by remember { mutableStateOf(false) }
@@ -101,7 +109,7 @@ fun RankingsScreen(stats: StatsSnapshot?) {
             },
             divider = { HorizontalDivider(color = Amoled.Outline) },
         ) {
-            listOf("Künstler", "Alben", "Songs").forEachIndexed { i, t ->
+            listOf(stringResource(R.string.tab_artists), stringResource(R.string.tab_albums), stringResource(R.string.tab_tracks)).forEachIndexed { i, t ->
                 Tab(
                     selected = tab == i, onClick = { tab = i },
                     text = { Text(t, fontWeight = if (tab == i) FontWeight.SemiBold else FontWeight.Normal) },
@@ -114,10 +122,10 @@ fun RankingsScreen(stats: StatsSnapshot?) {
                 value = query, onValueChange = { query = it },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
-                placeholder = { Text("Suchen …", color = Amoled.TextMuted) },
-                leadingIcon = { Icon(Icons.Filled.Search, null, tint = Amoled.TextSecondary) },
+                placeholder = { Text(stringResource(R.string.search), color = Amoled.TextMuted) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Amoled.TextSecondary) },
                 trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Leeren", tint = Amoled.TextSecondary) }
+                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, stringResource(R.string.clear), tint = Amoled.TextSecondary) }
                 },
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -128,13 +136,13 @@ fun RankingsScreen(stats: StatsSnapshot?) {
             Spacer(Modifier.width(8.dp))
             Box {
                 TextButton(onClick = { sortOpen = true }) {
-                    Text(sort.label, color = accent, style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(sort.labelRes), color = accent, style = MaterialTheme.typography.labelLarge)
                     Icon(Icons.Filled.ArrowDropDown, null, tint = accent)
                 }
                 DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }, containerColor = Amoled.CardRaised) {
                     Sort.entries.forEach { s ->
                         DropdownMenuItem(
-                            text = { Text(s.label, color = if (s == sort) accent else Amoled.TextPrimary) },
+                            text = { Text(stringResource(s.labelRes), color = if (s == sort) accent else Amoled.TextPrimary) },
                             onClick = { sort = s; sortOpen = false },
                         )
                     }
@@ -142,13 +150,13 @@ fun RankingsScreen(stats: StatsSnapshot?) {
             }
         }
         Text(
-            "${visible.size.fmt()} von ${source.size.fmt()} Einträgen",
+            stringResource(R.string.entries_of, visible.size.fmt(), source.size.fmt()),
             color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
         Spacer(Modifier.height(6.dp))
         if (visible.isEmpty()) {
-            EmptyHint(if (source.isEmpty()) "Keine Daten im Zeitraum" else "Keine Treffer für „$query“")
+            EmptyHint(if (source.isEmpty()) stringResource(R.string.empty_period) else stringResource(R.string.no_results, query))
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -156,21 +164,33 @@ fun RankingsScreen(stats: StatsSnapshot?) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(visible, key = { _, it -> "${it.second.kind}|${it.first}|${it.second.name}|${it.second.subtitle}" }) { _, (rank, item) ->
-                RankRow(rank, item, maxPlays, total)
+                RankRow(rank, item, maxPlays, total, onOpenItem)
             }
         }
     }
 }
 
 @Composable
-private fun RankRow(rank: Int, item: RankedItem, maxPlays: Long, total: Long) {
+private fun RankRow(rank: Int, item: RankedItem, maxPlays: Long, total: Long, onOpen: ((RankedItem) -> Unit)?) {
     val accent = LocalAccent.current
-    Surface(shape = RoundedCornerShape(16.dp), color = Amoled.Card, border = BorderStroke(1.dp, Amoled.Outline)) {
+    val movement = rankMovementDescription(rank, item)
+    val description = listOfNotNull(
+        stringResource(R.string.a11y_rank, rank), item.name, item.subtitle,
+        stringResource(R.string.plays_and_share, item.plays.fmt(), (item.plays.toDouble() / total).pct()), movement,
+    ).joinToString(", ")
+    Surface(
+        shape = RoundedCornerShape(16.dp), color = Amoled.Card, border = BorderStroke(1.dp, Amoled.Outline),
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description }
+            .then(if (onOpen != null) Modifier.clickable(onClickLabel = stringResource(R.string.details)) { onOpen(item) } else Modifier),
+    ) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "$rank", modifier = Modifier.width(34.dp), textAlign = TextAlign.Center,
-                color = if (rank <= 3) accent else Amoled.TextSecondary, fontWeight = FontWeight.Bold,
-            )
+            Column(Modifier.width(38.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "$rank", textAlign = TextAlign.Center,
+                    color = if (rank <= 3) accent else Amoled.TextSecondary, fontWeight = FontWeight.Bold,
+                )
+                RankMovement(rank, item)
+            }
             if (item.kind != ItemKind.ARTIST) {
                 Artwork(item.imageUrl, item.name, Modifier.size(44.dp))
                 Spacer(Modifier.width(12.dp))

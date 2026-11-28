@@ -31,6 +31,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.scrobblestats.app.R
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -93,7 +97,7 @@ fun WordCloud(cloud: TagCloud, modifier: Modifier = Modifier) {
     LaunchedEffect(cloud) { appear.animateTo(1f, tween(1000, easing = FastOutSlowInEasing)) }
 
     Column(modifier) {
-        if (cloud.words.isEmpty()) { EmptyHint("Keine Schlagwörter für diesen Zeitraum"); return@Column }
+        if (cloud.words.isEmpty()) { EmptyHint(stringResource(R.string.empty_tags)); return@Column }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val widthPx = constraints.maxWidth.toFloat()
             val areaHeight = widthPx * 1.15f
@@ -130,8 +134,9 @@ fun WordCloud(cloud: TagCloud, modifier: Modifier = Modifier) {
                 words.map { PlacedWord(it.index, it.layout, it.topLeft - Offset(0f, top)) } to (bottom - top)
             }
             val (words, usedHeight) = layout
+            val description = stringResource(R.string.a11y_tag_cloud, cloud.words.take(8).joinToString(", ") { it.label })
             Canvas(
-                Modifier.fillMaxWidth().height(with(density) { usedHeight.toDp() })
+                Modifier.fillMaxWidth().height(with(density) { usedHeight.toDp() }).semantics { contentDescription = description }
                     .pointerInput(words) {
                         detectTapGestures { p ->
                             val hit = words.firstOrNull { it.rect.inflate(4f).contains(p) }?.index
@@ -164,14 +169,14 @@ fun WordCloud(cloud: TagCloud, modifier: Modifier = Modifier) {
         Surface(shape = RoundedCornerShape(14.dp), color = Amoled.CardRaised, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (sel == null) {
-                    Text("Tippe auf ein Schlagwort für Details", color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.tag_hint), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("#${selected!! + 1}", color = accent, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(sel.label, color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${sel.share.pct()} Gewicht · vor allem ${sel.topArtists.joinToString(", ")}",
+                            stringResource(R.string.tag_detail, sel.share.pct(), sel.topArtists.joinToString(", ")),
                             color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )

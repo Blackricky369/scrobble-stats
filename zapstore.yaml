@@ -4,20 +4,21 @@ release_source: https://github.com/Blackricky369/scrobble-stats
 match: '\.apk$'
 
 name: Scrobble Stats
-summary: Deine Last.fm-Statistiken – serverlos, privat, ohne Google-Dienste
+summary: Your Last.fm statistics – serverless, private, works offline
 description: |
-  **Scrobble Stats** zeigt deine Last.fm-Statistiken als native Android-App.
-  Die komplette Scrobble-Historie wird lokal gespiegelt – alle Auswertungen funktionieren offline.
+  **Scrobble Stats** shows your Last.fm statistics in a native Android app.
+  Your complete scrobble history is mirrored locally, so every chart works offline.
 
-  - Profil mit Live-„Läuft gerade“-Banner
-  - Bubble-Chart der Top-Künstler, Hör-Verlauf, Künstler-Donut
-  - Schlagwortwolke deiner Genres aus Last.fm-Tags, gewichtet nach deinen Plays
-  - Hör-Rhythmus nach Uhrzeit und Wochentag, Top-Alben-Cover
-  - Ranglisten mit Suche und Sortierung, 8 Zeiträume von 7 Tagen bis gesamte Zeit
-  - AMOLED-Schwarz mit umschaltbarem Farbschema
+  - Live "now playing" banner, key figures compared with the previous period
+  - Bubble chart, listening timeline, artist share, tag cloud of your genres
+  - Listening rhythm by hour and weekday, top album cover grid
+  - Rankings with rank changes, detail pages for artists, albums and tracks
+  - Year in review to share, custom date ranges, home screen widget
+  - Export as CSV/JSON, view other public profiles
+  - English and German, screen reader support, AMOLED black theme
 
-  Keine Google Play Services, kein Tracking, kein eigener Server – läuft auf Stock Android und GrapheneOS.
-  Benötigt einen kostenlosen Last.fm-API-Key. Keine offizielle Last.fm-App.
+  No Google services, no tracking, no own server – works on stock Android and GrapheneOS.
+  Requires a free Last.fm API key. Not an official Last.fm app.
 license: MIT
 website: https://github.com/Blackricky369/scrobble-stats
 tags: [music, lastfm, statistics, privacy]
@@ -25,7 +26,8 @@ tags: [music, lastfm, statistics, privacy]
 icon: ./assets/zapstore/icon.png
 images:
   # Zapstore shows images in reverse order – overview listed last so it appears first
-  - ./assets/zapstore/4-einrichtung.png
-  - ./assets/zapstore/3-ranglisten.png
-  - ./assets/zapstore/2-analyse.png
-  - ./assets/zapstore/1-uebersicht.png
+  - ./assets/zapstore/5.png
+  - ./assets/zapstore/4.png
+  - ./assets/zapstore/3.png
+  - ./assets/zapstore/2.png
+  - ./assets/zapstore/1.png

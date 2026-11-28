@@ -5,3 +5,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# Open source app: obfuscation brings no benefit, and renaming is a source of
+# non-deterministic output. Keep shrinking/optimization, skip renaming -> reproducible builds.
+-dontobfuscate

@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="period_7d">7 Tage</string>
+    <string name="period_30d">30 Tage</string>
+    <string name="period_60d">60 Tage</string>
+    <string name="period_3m">3 Monate</string>
+    <string name="period_6m">6 Monate</string>
+    <string name="period_9m">9 Monate</string>
+    <string name="period_12m">12 Monate</string>
+    <string name="period_all">Gesamte Zeit</string>
+    <string name="period_custom">Eigener Zeitraum</string>
+    <string name="period_custom_pick">Eigener Zeitraum …</string>
+    <string name="bucket_day">pro Tag</string>
+    <string name="bucket_week">pro Woche</string>
+    <string name="bucket_month">pro Monat</string>
+    <string name="tab_overview">Übersicht</string>
+    <string name="tab_analysis">Analyse</string>
+    <string name="tab_rankings">Ranglisten</string>
+    <string name="tab_settings">Einstellungen</string>
+    <string name="tab_artists">Künstler</string>
+    <string name="tab_albums">Alben</string>
+    <string name="tab_tracks">Songs</string>
+    <string name="loading_period">Lade %1$s …</string>
+    <string name="loading_ellipsis">Wird geladen …</string>
+    <string name="yes">Ja</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="apply">Übernehmen</string>
+    <string name="back">Zurück</string>
+    <string name="show">Anzeigen</string>
+    <string name="share">Teilen</string>
+    <string name="details">Details</string>
+    <string name="show_more">Mehr anzeigen</string>
+    <string name="clear">Leeren</string>
+    <string name="search">Suchen …</string>
+    <string name="other">Andere</string>
+    <string name="error_prefix">Fehler: %1$s</string>
+    <string name="member_since">Dabei seit %1$s</string>
+    <string name="now_playing_label">Läuft gerade</string>
+    <string name="kpi_scrobbles">Scrobbles</string>
+    <string name="kpi_artists">Künstler</string>
+    <string name="kpi_albums">Alben</string>
+    <string name="kpi_tracks">Songs</string>
+    <string name="kpi_avg_per_day">Ø %1$s pro Tag</string>
+    <string name="kpi_new_discovered">%1$s neu entdeckt</string>
+    <string name="kpi_plays_per_artist">Ø %1$s Plays je Künstler</string>
+    <string name="kpi_discovery_rate">%1$s Entdeckungsrate</string>
+    <string name="kpi_plays_per_album">Ø %1$s Plays je Album</string>
+    <string name="kpi_plays_per_track">Ø %1$s Plays je Song</string>
+    <string name="kpi_compare_hint">▲▼ im Vergleich zum vorherigen gleich langen Zeitraum</string>
+    <string name="rank_new">NEU</string>
+    <string name="section_top_artists">Top-Künstler</string>
+    <string name="section_top_artists_sub">Blasengröße = Anzahl der Plays · %1$s</string>
+    <string name="section_timeline">Hör-Verlauf</string>
+    <string name="section_timeline_sub">Scrobbles %1$s · %2$s</string>
+    <string name="section_distribution">Künstler-Verteilung</string>
+    <string name="section_distribution_sub">Anteil an allen Scrobbles im Zeitraum</string>
+    <string name="section_tag_cloud">Schlagwortwolke</string>
+    <string name="section_tag_cloud_sub">Genres &amp; Stile deiner Top-Künstler · %1$s</string>
+    <string name="section_hours">Tageszeit</string>
+    <string name="section_hours_sub">Aktivität nach Uhrzeit (0–23 Uhr)</string>
+    <string name="section_weekdays">Wochentag</string>
+    <string name="section_weekdays_sub">Aktivität Mo–So</string>
+    <string name="section_top_albums">Top-Alben</string>
+    <string name="section_top_albums_sub">Cover-Raster · %1$s</string>
+    <string name="note_synced_only"> · bisher synchronisierte Scrobbles</string>
+    <string name="hour_range">%1$02d:00 – %1$02d:59 Uhr</string>
+    <string name="source_local">Berechnet aus der lokalen Datenbank · offline verfügbar</string>
+    <string name="source_api">Live von Last.fm · lokale Historie wird noch geladen</string>
+    <string name="source_api_weekly">Live von Last.fm (Weekly-Chart-Endpoints) · lokale Historie wird noch geladen</string>
+    <string name="empty_artists">Keine Künstler im Zeitraum</string>
+    <string name="empty_albums">Keine Alben im Zeitraum</string>
+    <string name="empty_local">Noch keine lokal synchronisierten Scrobbles</string>
+    <string name="empty_data">Keine Daten</string>
+    <string name="empty_tags">Keine Schlagwörter für diesen Zeitraum</string>
+    <string name="empty_period">Keine Daten im Zeitraum</string>
+    <string name="bubble_hint">Tippe auf eine Blase für Details</string>
+    <string name="plays_and_share">%1$s Plays · %2$s Anteil</string>
+    <string name="timeline_avg">Ø %1$s %2$s</string>
+    <string name="timeline_active">%1$s aktive von %2$s</string>
+    <string name="week_from">Woche ab %1$s</string>
+    <string name="peak">Spitze: %1$s</string>
+    <string name="tag_hint">Tippe auf ein Schlagwort für Details</string>
+    <string name="tag_detail">%1$s Gewicht · vor allem %2$s</string>
+    <string name="tag_cloud_footer">Basierend auf Last.fm-Tags von %1$s Künstlern, gewichtet nach deinen Plays</string>
+    <string name="tags_loading">Lade Schlagwörter …</string>
+    <string name="tags_loading_progress">Lade Schlagwörter … %1$s / %2$s Künstler</string>
+    <string name="sort_plays_desc">Meiste Plays</string>
+    <string name="sort_plays_asc">Wenigste Plays</string>
+    <string name="sort_name_asc">Name A–Z</string>
+    <string name="sort_name_desc">Name Z–A</string>
+    <string name="entries_of">%1$s von %2$s Einträgen</string>
+    <string name="no_results">Keine Treffer für „%1$s“</string>
+    <string name="a11y_now_playing">Läuft gerade: %1$s von %2$s</string>
+    <string name="a11y_bubble_chart">Blasendiagramm der Top-Künstler. Größte: %1$s</string>
+    <string name="a11y_timeline">Liniendiagramm: %1$s Scrobbles von %2$s bis %3$s, Höchstwert %4$s mit %5$s</string>
+    <string name="a11y_bars">Balkendiagramm. Höchste Werte: %1$s</string>
+    <string name="a11y_tag_cloud">Schlagwortwolke. Stärkste Schlagwörter: %1$s</string>
+    <string name="a11y_album_tile">Platz %1$d: %2$s von %3$s, %4$s Plays</string>
+    <string name="a11y_rank">Platz %1$d</string>
+    <string name="a11y_rank_new">neu in diesem Zeitraum</string>
+    <string name="a11y_rank_same">gleicher Platz wie zuvor</string>
+    <string name="a11y_delta_up">%1$s mehr als im Vorzeitraum</string>
+    <string name="a11y_delta_down">%1$s weniger als im Vorzeitraum</string>
+    <string name="a11y_switch_accent">Farbschema wechseln</string>
+    <string name="kind_artist">Künstler</string>
+    <string name="kind_album">Album</string>
+    <string name="kind_track">Song</string>
+    <string name="detail_plays_total">Plays (gesamt)</string>
+    <string name="detail_first">Zuerst gehört</string>
+    <string name="detail_last">Zuletzt gehört</string>
+    <string name="detail_not_synced">Dafür gibt es noch keine lokal synchronisierten Scrobbles.</string>
+    <string name="detail_history">Dein Hör-Verlauf</string>
+    <string name="detail_history_sub">Plays %1$s</string>
+    <string name="detail_no_history">Noch keine Plays</string>
+    <string name="detail_about">Auf Last.fm</string>
+    <string name="detail_listeners">Hörer</string>
+    <string name="detail_global_plays">Plays weltweit</string>
+    <string name="detail_top_tracks">Deine Top-Songs</string>
+    <string name="detail_tracklist">Gehörte Songs</string>
+    <string name="detail_albums">Alben</string>
+    <string name="open_on_lastfm">Auf Last.fm öffnen</string>
+    <string name="review_title">Jahresrückblick</string>
+    <string name="review_open">Jahresrückblick öffnen</string>
+    <string name="review_banner_sub">Dein Musikjahr zum Durchwischen und Teilen</string>
+    <string name="review_card_header">Mein Musikjahr %1$d</string>
+    <string name="review_hours">≈ %1$s Stunden Musik</string>
+    <string name="review_active_days">An %1$s Tagen Musik gehört</string>
+    <string name="review_artists_tracks">%1$s Künstler · %2$s Songs</string>
+    <string name="review_hours_note">Stunden geschätzt mit 3,5 Minuten pro Song</string>
+    <string name="review_top_artist">Top-Künstler</string>
+    <string name="review_top_track">Top-Song</string>
+    <string name="review_top_album">Top-Album</string>
+    <string name="review_discoveries">Entdeckungen</string>
+    <string name="review_new_artists">Künstler zum ersten Mal gehört</string>
+    <string name="review_top_new_artist">Größte Entdeckung</string>
+    <string name="review_best_month">Stärkster Monat</string>
+    <string name="review_genres">Deine Genres</string>
+    <string name="review_share_text">Mein Musikjahr %1$d – erstellt mit Scrobble Stats</string>
+    <string name="friend_open">Anderes Profil ansehen</string>
+    <string name="friend_explain">Zeigt die Statistiken eines beliebigen öffentlichen Last.fm-Profils. Es wird nichts gespeichert, dein eigenes Konto bleibt angemeldet.</string>
+    <string name="friend_note">Live von Last.fm. Verlauf und Hör-Rhythmus gibt es nur für dein eigenes Konto.</string>
+    <string name="range_title">Zeitraum wählen</string>
+    <string name="setup_tagline">Deine Last.fm-Statistiken – lokal &amp; privat</string>
+    <string name="setup_connect">Konto verbinden</string>
+    <string name="setup_connect_sub">Benutzername und eigener Last.fm API-Key</string>
+    <string name="setup_username">Last.fm-Benutzername</string>
+    <string name="setup_api_key">API-Key (32 Zeichen)</string>
+    <string name="setup_api_key_hint">Kostenlos erstellen unter last.fm/api/account/create</string>
+    <string name="setup_optional_session">Optional: Last.fm Session-Login</string>
+    <string name="setup_session_explain">Mit API-Secret und Passwort wird per auth.getMobileSession ein Session-Key erzeugt. Das Passwort wird nie gespeichert; Key, Secret und Session liegen verschlüsselt im Android-Keystore.</string>
+    <string name="api_secret">API-Secret</string>
+    <string name="api_secret_saved">API-Secret (gespeichert)</string>
+    <string name="setup_password">Last.fm-Passwort</string>
+    <string name="setup_connect_button">Verbinden &amp; synchronisieren</string>
+    <string name="setup_error_input">Bitte Benutzernamen und einen 32-stelligen API-Key eingeben.</string>
+    <string name="setup_privacy">Keine Google-Dienste, kein Tracking, kein eigener Server. Alle Daten werden nur auf diesem Gerät gespeichert und direkt über HTTPS mit ws.audioscrobbler.com synchronisiert.</string>
+    <string name="accent_blue">Neon-Blau</string>
+    <string name="accent_red">Last.fm-Rot</string>
+    <string name="settings_sync">Synchronisation</string>
+    <string name="settings_sync_sub">Lokale Room-Datenbank</string>
+    <string name="settings_account">Konto</string>
+    <string name="settings_local_scrobbles">Lokale Scrobbles</string>
+    <string name="settings_full_history">Komplette Historie</string>
+    <string name="settings_last_sync">Letzter Sync</string>
+    <string name="settings_auto_sync">Automatischer Hintergrund-Sync</string>
+    <string name="settings_auto_sync_sub">Stündlich via WorkManager (ohne Google-Dienste)</string>
+    <string name="sync_now">Jetzt syncen</string>
+    <string name="sync_rebuild">Neu aufbauen</string>
+    <string name="settings_appearance">Darstellung</string>
+    <string name="settings_language">Sprache</string>
+    <string name="settings_color">Farbschema</string>
+    <string name="language_system">System</string>
+    <string name="settings_data">Deine Daten</string>
+    <string name="settings_data_sub">Komplette Scrobble-Historie exportieren</string>
+    <string name="export_csv">Als CSV</string>
+    <string name="export_json">Als JSON</string>
+    <string name="export_failed">Export fehlgeschlagen: %1$s</string>
+    <string name="widget_hint">Tipp: Das Scrobble-Stats-Widget lässt sich auf den Startbildschirm legen (Startbildschirm lange drücken → Widgets).</string>
+    <string name="settings_session">Last.fm Session</string>
+    <string name="session_not_connected">Optional – nicht verbunden</string>
+    <string name="session_connected_as">Verbunden als %1$s</string>
+    <string name="session_disconnect">Session trennen</string>
+    <string name="session_disconnected">Session getrennt</string>
+    <string name="session_explain">Statistiken funktionieren ohne Session. Eine Session (auth.getMobileSession oder Web-Auth) benötigt das API-Secret deines Keys.</string>
+    <string name="session_password">Passwort (für Mobile-Login)</string>
+    <string name="session_mobile_login">Mobile-Login</string>
+    <string name="session_web_login">Web-Login</string>
+    <string name="session_browser_done">Im Browser bestätigt – fortfahren</string>
+    <string name="session_secret_missing">API-Secret fehlt</string>
+    <string name="session_confirm_in_browser">Im Browser bestätigen und danach zurückkehren.</string>
+    <string name="settings_privacy">Datenschutz</string>
+    <string name="settings_privacy_text">Komplett serverlos und frei von Google Play Services: keine Analytics, kein Firebase. API-Key, Secret und Session-Key sind mit AES-256-GCM im Android-Keystore verschlüsselt. Netzwerkzugriff nur per HTTPS auf ws.audioscrobbler.com und die Last.fm-Bild-CDN.</string>
+    <string name="logout_button">Abmelden &amp; lokale Daten löschen</string>
+    <string name="logout_confirm">Wirklich abmelden? Alle lokal gespeicherten Scrobbles werden gelöscht.</string>
+    <string name="logout">Abmelden</string>
+    <string name="about_footer">Scrobble Stats %1$s · Daten von Last.fm · Keine offizielle Last.fm-App</string>
+    <string name="sync_connecting">Verbinde mit Last.fm …</string>
+    <string name="sync_new_page">Neue Scrobbles · Seite %1$d</string>
+    <string name="sync_history">Lade Historie …</string>
+    <string name="sync_running">Synchronisiere …</string>
+    <string name="sync_channel_name">Synchronisation</string>
+    <string name="sync_notification_title">Lade deine Scrobble-Historie</string>
+    <string name="sync_notification_progress">%1$s von %2$s Scrobbles</string>
+    <string name="sync_notification_done_title">Historie vollständig</string>
+    <string name="sync_notification_done_text">%1$s Scrobbles sind jetzt offline verfügbar</string>
+    <string name="err_auth">Authentifizierung fehlgeschlagen: %1$s</string>
+    <string name="err_user_not_found">Benutzer nicht gefunden</string>
+    <string name="err_invalid_key">Ungültiger API-Key</string>
+    <string name="err_signature">Ungültige Signatur – API-Secret prüfen</string>
+    <string name="err_token_not_authorized">Token wurde noch nicht im Browser bestätigt</string>
+    <string name="err_key_suspended">API-Key wurde gesperrt</string>
+    <string name="err_rate_limit">Rate-Limit erreicht – bitte kurz warten</string>
+    <string name="err_invalid_response">Ungültige Antwort von Last.fm</string>
+    <string name="err_network">Keine Verbindung zu Last.fm</string>
+    <string name="err_generic">Etwas ist schiefgelaufen</string>
+    <string name="widget_description">Läuft gerade und heutige Scrobbles</string>
+    <string name="widget_last_played">Zuletzt gehört</string>
+    <string name="widget_no_data">Noch keine Scrobbles</string>
+    <string name="widget_not_logged_in">App öffnen und anmelden</string>
+    <plurals name="days_member">
+        <item quantity="one">%1$s Tag dabei</item>
+        <item quantity="other">%1$s Tage dabei</item>
+    </plurals>
+    <plurals name="scrobbles_count">
+        <item quantity="one">%1$s Scrobble</item>
+        <item quantity="other">%1$s Scrobbles</item>
+    </plurals>
+    <plurals name="scrobbles_word">
+        <item quantity="one">Scrobble</item>
+        <item quantity="other">Scrobbles</item>
+    </plurals>
+    <plurals name="a11y_rank_up">
+        <item quantity="one">%1$d Platz gestiegen</item>
+        <item quantity="other">%1$d Plätze gestiegen</item>
+    </plurals>
+    <plurals name="a11y_rank_down">
+        <item quantity="one">%1$d Platz gefallen</item>
+        <item quantity="other">%1$d Plätze gefallen</item>
+    </plurals>
+    <plurals name="export_done">
+        <item quantity="one">%1$s Scrobble exportiert</item>
+        <item quantity="other">%1$s Scrobbles exportiert</item>
+    </plurals>
+    <plurals name="widget_today">
+        <item quantity="one">Scrobble heute</item>
+        <item quantity="other">Scrobbles heute</item>
+    </plurals>
+    <string-array name="weekdays_short">
+        <item>Mo</item>
+        <item>Di</item>
+        <item>Mi</item>
+        <item>Do</item>
+        <item>Fr</item>
+        <item>Sa</item>
+        <item>So</item>
+    </string-array>
+    <string-array name="weekdays_long">
+        <item>Montag</item>
+        <item>Dienstag</item>
+        <item>Mittwoch</item>
+        <item>Donnerstag</item>
+        <item>Freitag</item>
+        <item>Samstag</item>
+        <item>Sonntag</item>
+    </string-array>
+    <string-array name="months_short">
+        <item>J</item>
+        <item>F</item>
+        <item>M</item>
+        <item>A</item>
+        <item>M</item>
+        <item>J</item>
+        <item>J</item>
+        <item>A</item>
+        <item>S</item>
+        <item>O</item>
+        <item>N</item>
+        <item>D</item>
+    </string-array>
+    <string-array name="months_long">
+        <item>Januar</item>
+        <item>Februar</item>
+        <item>März</item>
+        <item>April</item>
+        <item>Mai</item>
+        <item>Juni</item>
+        <item>Juli</item>
+        <item>August</item>
+        <item>September</item>
+        <item>Oktober</item>
+        <item>November</item>
+        <item>Dezember</item>
+    </string-array>
+</resources>

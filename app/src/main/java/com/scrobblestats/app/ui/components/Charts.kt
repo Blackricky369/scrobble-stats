@@ -49,6 +49,13 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
+import com.scrobblestats.app.R
 import com.scrobblestats.app.domain.Bucket
 import com.scrobblestats.app.domain.RankedItem
 import com.scrobblestats.app.domain.TimelinePoint
@@ -56,8 +63,6 @@ import com.scrobblestats.app.ui.theme.Amoled
 import com.scrobblestats.app.ui.theme.LocalAccent
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -73,24 +78,23 @@ private fun niceMax(v: Int): Int {
     return ceil(nice * mag).toInt()
 }
 
+@Composable
 private fun labelFor(uts: Long, bucket: Bucket): String {
     val d = Instant.ofEpochSecond(uts).atZone(ZoneId.systemDefault())
     return when (bucket) {
-        Bucket.DAY -> d.format(DateTimeFormatter.ofPattern("EE, d. MMM", Locale.GERMAN))
-        Bucket.WEEK -> "Woche ab " + d.format(DateTimeFormatter.ofPattern("d. MMM", Locale.GERMAN))
-        Bucket.MONTH -> d.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.GERMAN))
+        Bucket.DAY -> d.format(dateFormatter("EEEdMMM"))
+        Bucket.WEEK -> stringResource(R.string.week_from, d.format(dateFormatter("dMMM")))
+        Bucket.MONTH -> d.format(dateFormatter("MMMMyyyy"))
     }
 }
 
-private fun shortLabel(uts: Long, bucket: Bucket): String {
-    val d = Instant.ofEpochSecond(uts).atZone(ZoneId.systemDefault())
-    return d.format(DateTimeFormatter.ofPattern(if (bucket == Bucket.MONTH) "MMM yy" else "d. MMM", Locale.GERMAN))
-}
+private fun shortLabel(uts: Long, bucket: Bucket): String =
+    Instant.ofEpochSecond(uts).atZone(ZoneId.systemDefault()).format(dateFormatter(if (bucket == Bucket.MONTH) "MMMyy" else "dMMM"))
 
 // ==================================================================== line / area chart
 
 @Composable
-fun TimelineChart(points: List<TimelinePoint>, bucket: Bucket, modifier: Modifier = Modifier) {
+fun TimelineChart(points: List<TimelinePoint>, bucket: Bucket, modifier: Modifier = Modifier, emptyText: String? = null) {
     val accent = LocalAccent.current
     val measurer = rememberTextMeasurer()
     var selected by remember(points) { mutableStateOf<Int?>(null) }
@@ -98,18 +102,18 @@ fun TimelineChart(points: List<TimelinePoint>, bucket: Bucket, modifier: Modifie
     LaunchedEffect(points) { reveal.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) }
 
     Column(modifier) {
-        if (points.isEmpty() || points.all { it.count == 0 }) { EmptyHint("Noch keine lokal synchronisierten Scrobbles"); return@Column }
+        if (points.isEmpty() || points.all { it.count == 0 }) { EmptyHint(emptyText ?: stringResource(R.string.empty_local)); return@Column }
         val sum = points.sumOf { it.count }
         val active = points.count { it.count > 0 }
         val sel = selected?.let { points.getOrNull(it) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (sel != null) labelFor(sel.startUts, bucket) else "Ø ${(sum.toDouble() / points.size).fmt1()} ${bucket.label}",
+                    if (sel != null) labelFor(sel.startUts, bucket) else stringResource(R.string.timeline_avg, (sum.toDouble() / points.size).fmt1(), stringResource(bucket.labelRes)),
                     color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
-                    if (sel != null) "${sel.count.fmt()} Scrobbles" else "${active.fmt()} aktive von ${points.size.fmt()}",
+                    if (sel != null) pluralStringResource(R.plurals.scrobbles_count, sel.count, sel.count.fmt()) else stringResource(R.string.timeline_active, active.fmt(), points.size.fmt()),
                     color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -117,8 +121,13 @@ fun TimelineChart(points: List<TimelinePoint>, bucket: Bucket, modifier: Modifie
         Spacer(Modifier.height(10.dp))
         val maxY = niceMax(points.maxOf { it.count })
         val labelStyle = TextStyle(color = Amoled.TextMuted, fontSize = 10.sp)
+        val peak = points.maxBy { it.count }
+        val description = stringResource(
+            R.string.a11y_timeline, sum.fmt(), shortLabel(points.first().startUts, bucket), shortLabel(points.last().startUts, bucket),
+            labelFor(peak.startUts, bucket), peak.count.fmt(),
+        )
         Canvas(
-            Modifier.fillMaxWidth().height(190.dp)
+            Modifier.fillMaxWidth().height(190.dp).semantics { contentDescription = description }
                 .pointerInput(points) {
                     val left = 34.dp.toPx()
                     fun idx(x: Float) = (((x - left) / (size.width - left)) * (points.size - 1)).let { Math.round(it) }.coerceIn(0, points.size - 1)
@@ -182,11 +191,11 @@ fun TimelineChart(points: List<TimelinePoint>, bucket: Bucket, modifier: Modifie
 
 data class Slice(val label: String, val value: Long, val color: Color)
 
-fun buildSlices(items: List<RankedItem>, total: Long, maxSlices: Int = 8): List<Slice> {
+fun buildSlices(items: List<RankedItem>, total: Long, otherLabel: String, maxSlices: Int = 8): List<Slice> {
     val top = items.filter { it.plays > 0 }.take(maxSlices)
     val slices = top.mapIndexed { i, it -> Slice(it.name, it.plays, Amoled.Series[i % Amoled.Series.size]) }
     val rest = (total.coerceAtLeast(items.sumOf { it.plays }) - top.sumOf { it.plays })
-    return if (rest > 0) slices + Slice("Andere", rest, Amoled.Other) else slices
+    return if (rest > 0) slices + Slice(otherLabel, rest, Amoled.Other) else slices
 }
 
 @Composable
@@ -198,10 +207,11 @@ fun DonutChart(slices: List<Slice>, modifier: Modifier = Modifier) {
     val total = slices.sumOf { it.value }.coerceAtLeast(1)
 
     Column(modifier) {
-        if (slices.isEmpty()) { EmptyHint("Keine Daten"); return@Column }
+        if (slices.isEmpty()) { EmptyHint(stringResource(R.string.empty_data)); return@Column }
+        val scrobblesLabel = stringResource(R.string.kpi_scrobbles)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Canvas(
-                Modifier.size(220.dp).pointerInput(slices) {
+                Modifier.size(220.dp).semantics { hideFromAccessibility() }.pointerInput(slices) {
                     detectTapGestures { p ->
                         val c = Offset(size.width / 2f, size.height / 2f)
                         val d = hypot(p.x - c.x, p.y - c.y)
@@ -240,7 +250,7 @@ fun DonutChart(slices: List<Slice>, modifier: Modifier = Modifier) {
                     TextStyle(color = Amoled.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold),
                 )
                 val small = measurer.measure(
-                    s?.label ?: "Scrobbles",
+                    s?.label ?: scrobblesLabel,
                     TextStyle(color = Amoled.TextSecondary, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     constraints = androidx.compose.ui.unit.Constraints(maxWidth = (r * 1.3f).toInt()),
                 )
@@ -253,8 +263,9 @@ fun DonutChart(slices: List<Slice>, modifier: Modifier = Modifier) {
         // legend – identity never relies on colour alone: name + value + share
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             slices.forEachIndexed { i, s ->
+                val legendDescription = "${s.label}: ${s.value.fmt()}, ${(s.value.toDouble() / total).pct()}"
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = legendDescription }.clip(RoundedCornerShape(10.dp))
                         .background(if (selected == i) Amoled.CardRaised else Color.Transparent)
                         .clickable { selected = if (selected == i) null else i }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -287,17 +298,22 @@ fun RhythmBars(values: IntArray, labels: List<String>, tickEvery: Int, detailLab
     val total = values.sum().coerceAtLeast(1)
 
     Column(modifier) {
-        if (max == 0) { EmptyHint("Noch keine lokal synchronisierten Scrobbles"); return@Column }
+        if (max == 0) { EmptyHint(stringResource(R.string.empty_local)); return@Column }
         val shown = selected ?: peak
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Text(if (selected == null) "Spitze: ${detailLabel(peak)}" else detailLabel(shown), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
-                Text("${values[shown].fmt()} Scrobbles · ${(values[shown].toDouble() / total).pct()}", color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold)
+                Text(if (selected == null) stringResource(R.string.peak, detailLabel(peak)) else detailLabel(shown), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    pluralStringResource(R.plurals.scrobbles_count, values[shown], values[shown].fmt()) + " · " + (values[shown].toDouble() / total).pct(),
+                    color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold,
+                )
             }
         }
         Spacer(Modifier.height(10.dp))
+        val top3 = values.indices.sortedByDescending { values[it] }.take(3).filter { values[it] > 0 }
+        val description = stringResource(R.string.a11y_bars, top3.joinToString(", ") { "${detailLabel(it)} ${values[it].fmt()}" })
         Canvas(
-            Modifier.fillMaxWidth().height(150.dp).pointerInput(values.toList()) {
+            Modifier.fillMaxWidth().height(150.dp).semantics { contentDescription = description }.pointerInput(values.toList()) {
                 fun idx(x: Float) = (x / size.width * values.size).toInt().coerceIn(0, values.size - 1)
                 detectTapGestures { selected = idx(it.x).takeIf { i -> i != selected } }
             }.pointerInput(values.toList()) {

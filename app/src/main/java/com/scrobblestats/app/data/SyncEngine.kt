@@ -6,6 +6,7 @@ import com.scrobblestats.app.data.remote.LastFmClient
 import com.scrobblestats.app.data.remote.LastFmException
 import com.scrobblestats.app.data.remote.RecentPage
 import com.scrobblestats.app.domain.Credentials
+import com.scrobblestats.app.domain.SyncPhase
 import com.scrobblestats.app.domain.SyncStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -30,6 +31,9 @@ class SyncEngine(
     private val client: LastFmClient,
     private val dao: ScrobbleDao,
     private val credentials: suspend () -> Credentials? = { settings.currentCredentials() },
+    private val errorText: (Throwable) -> String = { it.message ?: it.javaClass.simpleName },
+    /** Called after every successful sync (e.g. to refresh the home screen widget). */
+    private val onSynced: suspend () -> Unit = {},
 ) {
     private val mutex = Mutex()
     private val _status = MutableStateFlow(SyncStatus())
@@ -49,7 +53,7 @@ class SyncEngine(
     private suspend fun runSync(): Boolean {
         val creds = credentials() ?: return false
         var markers = settings.currentMarkers()
-        _status.update { it.copy(running = true, phase = "Verbinde mit Last.fm …", error = null, fullHistory = markers.fullHistory) }
+        _status.update { it.copy(running = true, phase = SyncPhase.CONNECTING, page = 0, error = null, fullHistory = markers.fullHistory) }
         try {
             val now = System.currentTimeMillis() / 1000
             val remoteTotal = runCatching { client.userInfo(creds.apiKey, creds.username).playcount }.getOrDefault(0L)
@@ -63,7 +67,7 @@ class SyncEngine(
                 val from = (markers.newestUts - 3 * 86_400L).coerceAtLeast(0L)
                 var page = 1
                 while (true) {
-                    _status.update { it.copy(phase = "Neue Scrobbles · Seite $page") }
+                    _status.update { it.copy(phase = SyncPhase.NEW_SCROBBLES, page = page) }
                     val p = fetch { client.recentTracks(creds.apiKey, creds.username, page = page, from = from, to = now) }
                     store(p)
                     if (page >= p.totalPages || p.tracks.isEmpty()) break
@@ -77,7 +81,7 @@ class SyncEngine(
             if (!markers.fullHistory) {
                 var cursor = markers.oldestUts.takeIf { it > 0 } ?: (dao.oldestUts() ?: now)
                 while (true) {
-                    _status.update { it.copy(phase = "Lade Historie …") }
+                    _status.update { it.copy(phase = SyncPhase.HISTORY) }
                     val p = fetch { client.recentTracks(creds.apiKey, creds.username, page = 1, to = cursor) }
                     val items = p.tracks.filter { !it.nowPlaying && it.uts != null }
                     if (items.isEmpty()) {
@@ -96,14 +100,15 @@ class SyncEngine(
             settings.updateMarkers(lastSyncMs = System.currentTimeMillis())
             val m = settings.currentMarkers()
             _status.update {
-                it.copy(running = false, phase = "", localCount = dao.count(), fullHistory = m.fullHistory, lastSyncMs = m.lastSyncMs)
+                it.copy(running = false, phase = SyncPhase.IDLE, localCount = dao.count(), fullHistory = m.fullHistory, lastSyncMs = m.lastSyncMs)
             }
+            runCatching { onSynced() }
             return true
         } catch (c: CancellationException) {
-            _status.update { it.copy(running = false, phase = "") }
+            _status.update { it.copy(running = false, phase = SyncPhase.IDLE) }
             throw c
         } catch (e: Exception) {
-            _status.update { it.copy(running = false, phase = "", error = e.message ?: e.javaClass.simpleName, localCount = dao.count()) }
+            _status.update { it.copy(running = false, phase = SyncPhase.IDLE, error = errorText(e), localCount = dao.count()) }
             return false
         }
     }

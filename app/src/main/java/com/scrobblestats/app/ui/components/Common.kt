@@ -1,5 +1,6 @@
 package com.scrobblestats.app.ui.components
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,25 +30,59 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
+import com.scrobblestats.app.R
 import com.scrobblestats.app.domain.Period
+import com.scrobblestats.app.domain.RankedItem
 import com.scrobblestats.app.ui.theme.Amoled
 import com.scrobblestats.app.ui.theme.LocalAccent
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val intFormat: NumberFormat = NumberFormat.getIntegerInstance(Locale.GERMANY)
-private val decFormat: NumberFormat = NumberFormat.getNumberInstance(Locale.GERMANY).apply {
-    maximumFractionDigits = 1; minimumFractionDigits = 1
+/** Number formats that follow the current app language (cached per locale, thread-safe). */
+private object Fmt {
+    private var locale: Locale? = null
+    private lateinit var int: NumberFormat
+    private lateinit var dec: NumberFormat
+    private lateinit var pct: NumberFormat
+
+    @Synchronized private fun ensure() {
+        val l = Locale.getDefault()
+        if (l == locale) return
+        locale = l
+        int = NumberFormat.getIntegerInstance(l)
+        dec = NumberFormat.getNumberInstance(l).apply { maximumFractionDigits = 1; minimumFractionDigits = 1 }
+        pct = NumberFormat.getPercentInstance(l).apply { maximumFractionDigits = 1; minimumFractionDigits = 1 }
+    }
+
+    @Synchronized fun int(v: Long): String { ensure(); return int.format(v) }
+    @Synchronized fun dec(v: Double): String { ensure(); return dec.format(v) }
+    @Synchronized fun pct(v: Double): String { ensure(); return pct.format(v) }
 }
 
-fun Long.fmt(): String = intFormat.format(this)
-fun Int.fmt(): String = intFormat.format(this)
-fun Double.fmt1(): String = decFormat.format(this)
-fun Double.pct(): String = decFormat.format(this * 100) + " %"
+fun Long.fmt(): String = Fmt.int(this)
+fun Int.fmt(): String = Fmt.int(this.toLong())
+fun Double.fmt1(): String = Fmt.dec(this)
+fun Double.pct(): String = Fmt.pct(this)
+
+/** Date formatter for a skeleton such as "dMMMyyyy", localized for the current app language. */
+fun dateFormatter(skeleton: String): DateTimeFormatter {
+    val l = Locale.getDefault()
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(l, skeleton), l)
+}
+
+fun formatDate(uts: Long, skeleton: String = "dMMMMyyyy"): String =
+    Instant.ofEpochSecond(uts).atZone(ZoneId.systemDefault()).format(dateFormatter(skeleton))
 
 @Composable
 fun AppCard(
@@ -70,7 +105,7 @@ fun SectionTitle(title: String, subtitle: String? = null, trailing: (@Composable
     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(width = 3.dp, height = 18.dp).clip(RoundedCornerShape(2.dp)).background(LocalAccent.current))
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = Amoled.TextPrimary)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Amoled.TextSecondary)
         }
@@ -78,19 +113,40 @@ fun SectionTitle(title: String, subtitle: String? = null, trailing: (@Composable
     }
 }
 
+/** Label of a period chip; the custom chip shows its dates once chosen. */
 @Composable
-fun PeriodChips(selected: Period, onSelect: (Period) -> Unit, modifier: Modifier = Modifier) {
+fun periodLabel(p: Period, custom: Pair<Long, Long>?): String =
+    if (p == Period.CUSTOM && custom != null) {
+        val f = dateFormatter("dMMMyy")
+        val z = ZoneId.systemDefault()
+        Instant.ofEpochSecond(custom.first).atZone(z).format(f) + " – " +
+            Instant.ofEpochSecond(custom.second - 1).atZone(z).format(f)
+    } else stringResource(p.labelRes)
+
+@Composable
+fun PeriodChips(
+    selected: Period,
+    onSelect: (Period) -> Unit,
+    modifier: Modifier = Modifier,
+    custom: Pair<Long, Long>? = null,
+    onCustom: (() -> Unit)? = null,
+) {
     val accent = LocalAccent.current
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Period.entries.forEach { p ->
+        Period.entries.filter { it != Period.CUSTOM || onCustom != null }.forEach { p ->
             val isSel = p == selected
             FilterChip(
                 selected = isSel,
-                onClick = { onSelect(p) },
-                label = { Text(p.label, fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal) },
+                onClick = { if (p == Period.CUSTOM) onCustom?.invoke() else onSelect(p) },
+                label = {
+                    Text(
+                        if (p == Period.CUSTOM && custom == null) stringResource(R.string.period_custom_pick) else periodLabel(p, custom),
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                },
                 shape = RoundedCornerShape(50),
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = Amoled.Card,
@@ -127,7 +183,7 @@ fun Artwork(url: String?, fallbackText: String, modifier: Modifier = Modifier, c
     Box(modifier.clip(shape).border(1.dp, Amoled.Outline, shape)) {
         if (url.isNullOrBlank()) fallback()
         else SubcomposeAsyncImage(
-            model = url, contentDescription = fallbackText,
+            model = url, contentDescription = null,
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
             loading = { Box(Modifier.fillMaxSize().background(Amoled.CardRaised)) },
@@ -151,4 +207,41 @@ fun Badge(text: String, color: Color = LocalAccent.current) {
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** Relative change, e.g. "▲ 18 %". Null when there is nothing meaningful to compare. */
+fun deltaText(current: Long, previous: Long?): Pair<String, Boolean>? {
+    if (previous == null || previous <= 0) return null
+    val change = (current - previous).toDouble() / previous
+    val up = change >= 0
+    return ((if (up) "▲ " else "▼ ") + kotlin.math.abs(change).pct()) to up
+}
+
+@Composable
+fun DeltaChip(current: Long, previous: Long?) {
+    val d = deltaText(current, previous) ?: return
+    Badge(d.first, if (d.second) LocalAccent.current else Amoled.TextSecondary)
+}
+
+/** Movement of an item in a ranking compared to the previous window. */
+@Composable
+fun RankMovement(rank: Int, item: RankedItem, modifier: Modifier = Modifier) {
+    val accent = LocalAccent.current
+    val (text, color) = when {
+        item.isNew -> stringResource(R.string.rank_new) to accent
+        item.prevRank == null -> return
+        item.prevRank > rank -> "▲${item.prevRank - rank}" to accent
+        item.prevRank < rank -> "▼${rank - item.prevRank}" to Amoled.TextMuted
+        else -> "=" to Amoled.TextMuted
+    }
+    Text(text, color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = modifier, maxLines = 1)
+}
+
+@Composable
+fun rankMovementDescription(rank: Int, item: RankedItem): String? = when {
+    item.isNew -> stringResource(R.string.a11y_rank_new)
+    item.prevRank == null -> null
+    item.prevRank > rank -> pluralStringResource(R.plurals.a11y_rank_up, item.prevRank - rank, item.prevRank - rank)
+    item.prevRank < rank -> pluralStringResource(R.plurals.a11y_rank_down, rank - item.prevRank, rank - item.prevRank)
+    else -> stringResource(R.string.a11y_rank_same)
 }

@@ -1,5 +1,6 @@
 package com.scrobblestats.app.data.remote
 
+import com.scrobblestats.app.domain.ItemInfo
 import com.scrobblestats.app.domain.ItemKind
 import com.scrobblestats.app.domain.NowPlaying
 import com.scrobblestats.app.domain.RankedItem
@@ -93,7 +94,7 @@ class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscro
     }
 
     private fun parse(body: ResponseBody): JsonObject = body.use {
-        json.parseToJsonElement(it.string()) as? JsonObject ?: throw LastFmException(-1, "Ungültige Antwort von Last.fm")
+        json.parseToJsonElement(it.string()) as? JsonObject ?: throw LastFmException(-1, "Invalid response")
     }
 
     private fun sign(params: Map<String, String>, secret: String): String {
@@ -107,30 +108,19 @@ class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscro
         val obj = body?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
         val code = obj?.int("error") ?: e.code()
         val msg = obj?.str("message") ?: "HTTP ${e.code()}"
-        return LastFmException(code, friendly(code, msg))
+        return LastFmException(code, msg)
     }
 
     private fun checkError(res: JsonObject) {
         val code = res.int("error") ?: return
-        throw LastFmException(code, friendly(code, res.str("message") ?: "Unbekannter Fehler"))
-    }
-
-    private fun friendly(code: Int, msg: String) = when (code) {
-        4 -> "Authentifizierung fehlgeschlagen: $msg"
-        6 -> "Benutzer nicht gefunden"
-        10 -> "Ungültiger API-Key"
-        13 -> "Ungültige Signatur – API-Secret prüfen"
-        14 -> "Token wurde noch nicht im Browser bestätigt"
-        26 -> "API-Key wurde gesperrt"
-        29 -> "Rate-Limit erreicht – bitte kurz warten"
-        else -> msg
+        throw LastFmException(code, res.str("message") ?: "Unknown error")
     }
 
     // ---------------------------------------------------------------- endpoints
 
     suspend fun userInfo(apiKey: String, user: String): UserProfile {
         val u = call(apiKey, "user.getinfo", mapOf("user" to user)).obj("user")
-            ?: throw LastFmException(6, "Benutzer nicht gefunden")
+            ?: throw LastFmException(6, "User not found")
         return UserProfile(
             name = u.str("name") ?: user,
             realName = u.str("realname")?.takeIf { it.isNotBlank() },
@@ -232,25 +222,58 @@ class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscro
         if (e.code == 6) emptyList() else throw e
     }
 
+    /**
+     * artist.getInfo / album.getInfo / track.getInfo. Returns the info and the best image.
+     * [lang] selects the language of the biography / wiki summary.
+     */
+    suspend fun itemInfo(apiKey: String, kind: ItemKind, name: String, artist: String?, username: String, lang: String): Pair<ItemInfo, String?>? {
+        val params = buildMap {
+            put("autocorrect", "1"); put("username", username)
+            if (lang.isNotBlank()) put("lang", lang)
+            when (kind) {
+                ItemKind.ARTIST -> put("artist", name)
+                ItemKind.ALBUM -> { put("artist", artist.orEmpty()); put("album", name) }
+                ItemKind.TRACK -> { put("artist", artist.orEmpty()); put("track", name) }
+            }
+        }
+        val (method, root) = when (kind) {
+            ItemKind.ARTIST -> "artist.getinfo" to "artist"
+            ItemKind.ALBUM -> "album.getinfo" to "album"
+            ItemKind.TRACK -> "track.getinfo" to "track"
+        }
+        val o = call(apiKey, method, params).obj(root) ?: return null
+        val stats = o.obj("stats") ?: o
+        val tagsObj = o.obj("tags") ?: o.obj("toptags")
+        val text = (o.obj("bio") ?: o.obj("wiki"))?.str("summary")
+        val image = bestImage(o["image"]) ?: o.obj("album")?.let { bestImage(it["image"]) }
+        return ItemInfo(
+            listeners = stats.long("listeners"),
+            globalPlaycount = stats.long("playcount"),
+            tags = tagsObj?.list("tag").orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.take(6),
+            summary = text?.let { cleanSummary(it) }?.takeIf { it.isNotBlank() },
+            url = o.str("url"),
+        ) to image
+    }
+
     // ---------------------------------------------------------------- authentication
 
     /** Mobile session login (needs API secret + password; password is never stored). */
     suspend fun mobileSession(apiKey: String, secret: String, username: String, password: String): Pair<String, String> {
         val s = signedPost(apiKey, secret, "auth.getMobileSession", mapOf("username" to username, "password" to password))
-            .obj("session") ?: throw LastFmException(4, "Keine Session erhalten")
-        return (s.str("name") ?: username) to (s.str("key") ?: throw LastFmException(4, "Kein Session-Key"))
+            .obj("session") ?: throw LastFmException(4, "No session")
+        return (s.str("name") ?: username) to (s.str("key") ?: throw LastFmException(4, "No session key"))
     }
 
     /** Step 1 of web auth: request a token which the user authorizes in the browser. */
     suspend fun authToken(apiKey: String, secret: String): String =
         signedGet(apiKey, secret, "auth.getToken", emptyMap()).str("token")
-            ?: throw LastFmException(4, "Kein Token erhalten")
+            ?: throw LastFmException(4, "No token")
 
     /** Step 2 of web auth: exchange the authorized token for a session key. */
     suspend fun webSession(apiKey: String, secret: String, token: String): Pair<String, String> {
         val s = signedGet(apiKey, secret, "auth.getSession", mapOf("token" to token)).obj("session")
-            ?: throw LastFmException(4, "Keine Session erhalten")
-        return (s.str("name") ?: "") to (s.str("key") ?: throw LastFmException(4, "Kein Session-Key"))
+            ?: throw LastFmException(4, "No session")
+        return (s.str("name") ?: "") to (s.str("key") ?: throw LastFmException(4, "No session key"))
     }
 
     fun webAuthUrl(apiKey: String, token: String) =
@@ -275,6 +298,14 @@ class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscro
     }
 
     companion object {
+        /** Strips the HTML link Last.fm appends ("Read more on Last.fm") and any tags/entities. */
+        fun cleanSummary(raw: String): String = raw
+            .replace(Regex("<a [^>]*>.*?</a>", RegexOption.DOT_MATCHES_ALL), "")
+            .replace(Regex("<[^>]+>"), "")
+            .replace("&quot;", "\"").replace("&amp;", "&").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
+            .replace(Regex("\\s+"), " ")
+            .trim().trimEnd('.', ' ').let { if (it.isEmpty()) it else "$it." }
+
         private const val PLACEHOLDER = "2a96cbd8b46e442fc41c2b86b821562f"
 
         fun bestImage(el: JsonElement?): String? {

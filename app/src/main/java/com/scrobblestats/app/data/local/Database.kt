@@ -42,6 +42,9 @@ data class TagFetchEntity(@PrimaryKey val artist: String, val fetchedAt: Long)
 
 data class NameCount(val name: String, val sub: String?, val plays: Long, val image: String?)
 data class KeyCount(val k: String, val c: Int)
+data class NameCountPlain(val name: String, val sub: String?, val plays: Long)
+
+data class ItemSummary(val plays: Long, val firstUts: Long?, val lastUts: Long?)
 
 @Dao
 interface ScrobbleDao {
@@ -63,59 +66,120 @@ interface ScrobbleDao {
     @Query("DELETE FROM scrobbles")
     suspend fun clear()
 
-    @Query("SELECT COUNT(*) FROM scrobbles WHERE uts >= :from")
-    suspend fun countSince(from: Long): Long
+    // ------------------------------------------------------------ aggregates over [from, to)
 
-    @Query("SELECT COUNT(DISTINCT artist) FROM scrobbles WHERE uts >= :from")
-    suspend fun distinctArtists(from: Long): Long
+    @Query("SELECT COUNT(*) FROM scrobbles WHERE uts >= :from AND uts < :to")
+    suspend fun countBetween(from: Long, to: Long): Long
 
-    @Query("SELECT COUNT(*) FROM (SELECT DISTINCT artist, album FROM scrobbles WHERE uts >= :from AND album != '')")
-    suspend fun distinctAlbums(from: Long): Long
+    @Query("SELECT COUNT(DISTINCT artist) FROM scrobbles WHERE uts >= :from AND uts < :to")
+    suspend fun distinctArtists(from: Long, to: Long): Long
 
-    @Query("SELECT COUNT(*) FROM (SELECT DISTINCT artist, track FROM scrobbles WHERE uts >= :from)")
-    suspend fun distinctTracks(from: Long): Long
+    @Query("SELECT COUNT(*) FROM (SELECT DISTINCT artist, album FROM scrobbles WHERE uts >= :from AND uts < :to AND album != '')")
+    suspend fun distinctAlbums(from: Long, to: Long): Long
 
-    @Query("SELECT COUNT(*) FROM (SELECT artist, MIN(uts) AS firstUts FROM scrobbles GROUP BY artist) WHERE firstUts >= :from")
-    suspend fun newArtistsSince(from: Long): Long
+    @Query("SELECT COUNT(*) FROM (SELECT DISTINCT artist, track FROM scrobbles WHERE uts >= :from AND uts < :to)")
+    suspend fun distinctTracks(from: Long, to: Long): Long
+
+    /** Artists whose very first scrobble lies inside [from, to). */
+    @Query("SELECT COUNT(*) FROM (SELECT artist, MIN(uts) AS firstUts FROM scrobbles GROUP BY artist) WHERE firstUts >= :from AND firstUts < :to")
+    suspend fun newArtistsBetween(from: Long, to: Long): Long
+
+    @Query(
+        """SELECT artist AS name, NULL AS sub, COUNT(*) AS plays FROM scrobbles
+           WHERE artist IN (SELECT artist FROM scrobbles GROUP BY artist HAVING MIN(uts) >= :from AND MIN(uts) < :to)
+           AND uts >= :from AND uts < :to GROUP BY artist ORDER BY plays DESC LIMIT :limit"""
+    )
+    suspend fun topNewArtists(from: Long, to: Long, limit: Int): List<NameCountPlain>
 
     @Query(
         """SELECT artist AS name, NULL AS sub, COUNT(*) AS plays, NULL AS image FROM scrobbles
-           WHERE uts >= :from GROUP BY artist ORDER BY plays DESC, name ASC LIMIT :limit"""
+           WHERE uts >= :from AND uts < :to GROUP BY artist ORDER BY plays DESC, name ASC LIMIT :limit"""
     )
-    suspend fun topArtists(from: Long, limit: Int): List<NameCount>
+    suspend fun topArtists(from: Long, to: Long, limit: Int): List<NameCount>
 
     @Query(
         """SELECT album AS name, artist AS sub, COUNT(*) AS plays, MAX(imageUrl) AS image FROM scrobbles
-           WHERE uts >= :from AND album != '' GROUP BY artist, album ORDER BY plays DESC, name ASC LIMIT :limit"""
+           WHERE uts >= :from AND uts < :to AND album != '' GROUP BY artist, album ORDER BY plays DESC, name ASC LIMIT :limit"""
     )
-    suspend fun topAlbums(from: Long, limit: Int): List<NameCount>
+    suspend fun topAlbums(from: Long, to: Long, limit: Int): List<NameCount>
 
     @Query(
         """SELECT track AS name, artist AS sub, COUNT(*) AS plays, MAX(imageUrl) AS image FROM scrobbles
-           WHERE uts >= :from GROUP BY artist, track ORDER BY plays DESC, name ASC LIMIT :limit"""
+           WHERE uts >= :from AND uts < :to GROUP BY artist, track ORDER BY plays DESC, name ASC LIMIT :limit"""
     )
-    suspend fun topTracks(from: Long, limit: Int): List<NameCount>
+    suspend fun topTracks(from: Long, to: Long, limit: Int): List<NameCount>
 
     @Query(
         """SELECT date(uts, 'unixepoch', 'localtime') AS k, COUNT(*) AS c FROM scrobbles
-           WHERE uts >= :from GROUP BY k ORDER BY k"""
+           WHERE uts >= :from AND uts < :to GROUP BY k ORDER BY k"""
     )
-    suspend fun perDay(from: Long): List<KeyCount>
+    suspend fun perDay(from: Long, to: Long): List<KeyCount>
 
     @Query(
         """SELECT strftime('%H', uts, 'unixepoch', 'localtime') AS k, COUNT(*) AS c FROM scrobbles
-           WHERE uts >= :from GROUP BY k"""
+           WHERE uts >= :from AND uts < :to GROUP BY k"""
     )
-    suspend fun perHour(from: Long): List<KeyCount>
+    suspend fun perHour(from: Long, to: Long): List<KeyCount>
 
     @Query(
         """SELECT strftime('%w', uts, 'unixepoch', 'localtime') AS k, COUNT(*) AS c FROM scrobbles
-           WHERE uts >= :from GROUP BY k"""
+           WHERE uts >= :from AND uts < :to GROUP BY k"""
     )
-    suspend fun perWeekday(from: Long): List<KeyCount>
+    suspend fun perWeekday(from: Long, to: Long): List<KeyCount>
+
+    @Query(
+        """SELECT strftime('%m', uts, 'unixepoch', 'localtime') AS k, COUNT(*) AS c FROM scrobbles
+           WHERE uts >= :from AND uts < :to GROUP BY k"""
+    )
+    suspend fun perMonth(from: Long, to: Long): List<KeyCount>
 
     @Query("SELECT MAX(imageUrl) FROM scrobbles WHERE artist = :artist AND album = :album")
     suspend fun albumImage(artist: String, album: String): String?
+
+    // ------------------------------------------------------------ detail pages
+    // An empty string for album / track means "any".
+
+    @Query(
+        """SELECT COUNT(*) AS plays, MIN(uts) AS firstUts, MAX(uts) AS lastUts FROM scrobbles
+           WHERE artist = :artist AND (:album = '' OR album = :album) AND (:track = '' OR track = :track)"""
+    )
+    suspend fun itemSummary(artist: String, album: String, track: String): ItemSummary
+
+    @Query(
+        """SELECT COUNT(*) FROM scrobbles WHERE artist = :artist AND (:album = '' OR album = :album)
+           AND (:track = '' OR track = :track) AND uts >= :from AND uts < :to"""
+    )
+    suspend fun itemCountBetween(artist: String, album: String, track: String, from: Long, to: Long): Long
+
+    @Query(
+        """SELECT date(uts, 'unixepoch', 'localtime') AS k, COUNT(*) AS c FROM scrobbles
+           WHERE artist = :artist AND (:album = '' OR album = :album) AND (:track = '' OR track = :track)
+           GROUP BY k ORDER BY k"""
+    )
+    suspend fun itemPerDay(artist: String, album: String, track: String): List<KeyCount>
+
+    @Query(
+        """SELECT track AS name, album AS sub, COUNT(*) AS plays, MAX(imageUrl) AS image FROM scrobbles
+           WHERE artist = :artist AND (:album = '' OR album = :album) GROUP BY track ORDER BY plays DESC, name ASC LIMIT :limit"""
+    )
+    suspend fun tracksOf(artist: String, album: String, limit: Int): List<NameCount>
+
+    @Query(
+        """SELECT album AS name, artist AS sub, COUNT(*) AS plays, MAX(imageUrl) AS image FROM scrobbles
+           WHERE artist = :artist AND album != '' GROUP BY album ORDER BY plays DESC, name ASC LIMIT :limit"""
+    )
+    suspend fun albumsOf(artist: String, limit: Int): List<NameCount>
+
+    @Query("SELECT MAX(imageUrl) FROM scrobbles WHERE artist = :artist AND (:album = '' OR album = :album) AND (:track = '' OR track = :track)")
+    suspend fun itemImage(artist: String, album: String, track: String): String?
+
+    // ------------------------------------------------------------ export & widget
+
+    @Query("SELECT * FROM scrobbles WHERE id > :afterId ORDER BY id LIMIT :limit")
+    suspend fun page(afterId: Long, limit: Int): List<ScrobbleEntity>
+
+    @Query("SELECT * FROM scrobbles ORDER BY uts DESC LIMIT 1")
+    suspend fun latest(): ScrobbleEntity?
 }
 
 @Dao

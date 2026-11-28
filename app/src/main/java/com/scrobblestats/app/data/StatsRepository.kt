@@ -7,13 +7,17 @@ import com.scrobblestats.app.data.remote.LastFmClient
 import com.scrobblestats.app.domain.Bucket
 import com.scrobblestats.app.domain.Credentials
 import com.scrobblestats.app.domain.DataSource
+import com.scrobblestats.app.domain.ItemDetail
 import com.scrobblestats.app.domain.ItemKind
+import com.scrobblestats.app.domain.KpiBase
 import com.scrobblestats.app.domain.Kpis
 import com.scrobblestats.app.domain.Period
 import com.scrobblestats.app.domain.RankedItem
 import com.scrobblestats.app.domain.StatsSnapshot
+import com.scrobblestats.app.domain.TimeRange
 import com.scrobblestats.app.domain.TimelinePoint
 import com.scrobblestats.app.domain.UserProfile
+import com.scrobblestats.app.domain.YearReview
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -24,10 +28,10 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
 /**
- * Builds a [StatsSnapshot] for a [Period]. If the local Room mirror covers the whole
- * period, everything is computed offline (exact, fast). Otherwise the Last.fm API is used:
- * period top charts for the standard ranges and the weekly chart endpoints (arbitrary
- * from/to window) for 60 days and 9 months.
+ * Builds statistics for a [TimeRange]. If the local Room mirror covers the whole range,
+ * everything is computed offline (exact, fast, with comparison to the previous window).
+ * Otherwise the Last.fm API is used: period top charts for the standard ranges and the
+ * weekly chart endpoints (arbitrary from/to window) for 60 days, 9 months and custom ranges.
  */
 class StatsRepository(
     private val dao: ScrobbleDao,
@@ -36,52 +40,84 @@ class StatsRepository(
 ) {
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
-    suspend fun load(period: Period, creds: Credentials, profile: UserProfile?): StatsSnapshot {
-        val now = System.currentTimeMillis() / 1000
-        val from = period.fromUts(now)
+    fun rangeFor(period: Period, nowSec: Long = System.currentTimeMillis() / 1000): TimeRange =
+        TimeRange(period, period.fromUts(nowSec), nowSec + 1)
+
+    /**
+     * @param useLocal false for other users' profiles: never touch the own local database.
+     */
+    suspend fun load(range: TimeRange, creds: Credentials, profile: UserProfile?, useLocal: Boolean = true): StatsSnapshot {
+        if (!useLocal) return remote(range, creds, profile, useLocal = false)
         val markers = settings.currentMarkers()
         val oldest = dao.oldestUts()
-        val localCovers = markers.fullHistory || (period != Period.ALL && oldest != null && oldest <= from)
-        return if (localCovers) local(period, from, now, profile, markers.fullHistory)
-        else remote(period, from, now, creds, profile)
+        val localCovers = markers.fullHistory || (range.period != Period.ALL && oldest != null && oldest <= range.fromUts)
+        return if (localCovers) local(range, profile, markers.fullHistory, oldest)
+        else remote(range, creds, profile, useLocal = true)
     }
 
     // ---------------------------------------------------------------- local
 
-    private suspend fun local(period: Period, from: Long, now: Long, profile: UserProfile?, full: Boolean): StatsSnapshot {
-        val scrobbles = dao.countSince(from)
-        val artists = dao.distinctArtists(from)
-        val newArtists = if (full && period != Period.ALL) dao.newArtistsSince(from) else null
+    private suspend fun local(range: TimeRange, profile: UserProfile?, full: Boolean, oldest: Long?): StatsSnapshot {
+        val (from, to) = range.fromUts to range.toUts
+        val scrobbles = dao.countBetween(from, to)
+        val artists = dao.distinctArtists(from, to)
+        val newArtists = if (full && range.period != Period.ALL) dao.newArtistsBetween(from, to) else null
+
+        // previous window of equal length – only when the local mirror covers it
+        val prevFrom = from - range.lengthSec
+        // Only compare when listening data exists before the range (otherwise everything would be "new").
+        val comparable = range.period != Period.ALL && prevFrom >= 0 && oldest != null && oldest < from &&
+            (full || oldest <= prevFrom)
+        val previous = if (comparable) KpiBase(
+            scrobbles = dao.countBetween(prevFrom, from),
+            artists = dao.distinctArtists(prevFrom, from),
+            albums = dao.distinctAlbums(prevFrom, from),
+            tracks = dao.distinctTracks(prevFrom, from),
+        ) else null
+
         val kpis = Kpis(
             scrobbles = scrobbles,
-            avgPerDay = scrobbles / periodDays(period, now, profile, dao.oldestUts()),
+            avgPerDay = scrobbles / effectiveDays(range, profile, oldest),
             artists = artists,
             discoveryRate = newArtists?.let { if (artists > 0) it.toDouble() / artists else 0.0 },
             newArtists = newArtists,
-            albums = dao.distinctAlbums(from),
-            tracks = dao.distinctTracks(from),
+            albums = dao.distinctAlbums(from, to),
+            tracks = dao.distinctTracks(from, to),
+            previous = previous,
         )
-        val (bucket, timeline) = timeline(period, from, now, dao.perDay(from), profile)
+
+        var topArtists = dao.topArtists(from, to, LIMIT).map { it.toRanked(ItemKind.ARTIST) }
+        var topAlbums = dao.topAlbums(from, to, LIMIT).map { it.toRanked(ItemKind.ALBUM) }
+        var topTracks = dao.topTracks(from, to, LIMIT).map { it.toRanked(ItemKind.TRACK) }
+        if (comparable) {
+            topArtists = withRankDeltas(topArtists, dao.topArtists(prevFrom, from, PREV_LIMIT).map { it.toRanked(ItemKind.ARTIST) })
+            topAlbums = withRankDeltas(topAlbums, dao.topAlbums(prevFrom, from, PREV_LIMIT).map { it.toRanked(ItemKind.ALBUM) })
+            topTracks = withRankDeltas(topTracks, dao.topTracks(prevFrom, from, PREV_LIMIT).map { it.toRanked(ItemKind.TRACK) })
+        }
+
+        val (bucket, timeline) = timeline(range, dao.perDay(from, to), profile)
         return StatsSnapshot(
-            period = period,
+            range = range,
             source = DataSource.LOCAL,
             kpis = kpis,
-            topArtists = dao.topArtists(from, LIMIT).map { it.toRanked(ItemKind.ARTIST) },
-            topAlbums = dao.topAlbums(from, LIMIT).map { it.toRanked(ItemKind.ALBUM) },
-            topTracks = dao.topTracks(from, LIMIT).map { it.toRanked(ItemKind.TRACK) },
+            topArtists = topArtists,
+            topAlbums = topAlbums,
+            topTracks = topTracks,
             timeline = timeline,
             bucket = bucket,
-            hourly = hours(dao.perHour(from)),
-            weekday = weekdays(dao.perWeekday(from)),
+            hourly = hours(dao.perHour(from, to)),
+            weekday = weekdays(dao.perWeekday(from, to)),
             rhythmFromLocal = true,
         )
     }
 
     // ---------------------------------------------------------------- remote
 
-    private suspend fun remote(period: Period, from: Long, now: Long, creds: Credentials, profile: UserProfile?): StatsSnapshot = coroutineScope {
+    private suspend fun remote(range: TimeRange, creds: Credentials, profile: UserProfile?, useLocal: Boolean): StatsSnapshot = coroutineScope {
         val key = creds.apiKey
         val user = creds.username
+        val period = range.period
+        val (from, to) = range.fromUts to range.toUts
         val artists: List<RankedItem>
         val albums: List<RankedItem>
         val tracks: List<RankedItem>
@@ -93,30 +129,30 @@ class StatsRepository(
             val t = async { client.topTracks(key, user, period.apiPeriod, API_LIMIT) }
             val count = async {
                 if (period == Period.ALL) profile?.playcount ?: client.userInfo(key, user).playcount
-                else client.scrobbleCount(key, user, from, now)
+                else client.scrobbleCount(key, user, from, to)
             }
             val ap = a.await(); val bp = b.await(); val tp = t.await()
             artists = ap.items; albums = bp.items; tracks = tp.items
             val scrobbles = count.await()
             kpis = Kpis(
                 scrobbles = scrobbles,
-                avgPerDay = scrobbles / periodDays(period, now, profile, dao.oldestUts()),
+                avgPerDay = scrobbles / effectiveDays(range, profile, null),
                 artists = if (period == Period.ALL && profile != null) profile.artistCount else ap.total,
                 discoveryRate = null, newArtists = null,
                 albums = if (period == Period.ALL && profile != null) profile.albumCount else bp.total,
                 tracks = if (period == Period.ALL && profile != null) profile.trackCount else tp.total,
             )
         } else {
-            // 60 days / 9 months: exact window via weekly chart endpoints
-            val a = async { client.weeklyArtistChart(key, user, from, now) }
-            val b = async { client.weeklyAlbumChart(key, user, from, now) }
-            val t = async { client.weeklyTrackChart(key, user, from, now) }
+            // 60 days / 9 months / custom: exact window via weekly chart endpoints
+            val a = async { client.weeklyArtistChart(key, user, from, to) }
+            val b = async { client.weeklyAlbumChart(key, user, from, to) }
+            val t = async { client.weeklyTrackChart(key, user, from, to) }
             artists = a.await(); tracks = t.await()
-            albums = withCovers(key, b.await())
+            albums = withCovers(key, b.await(), useLocal)
             val scrobbles = artists.sumOf { it.plays }
             kpis = Kpis(
                 scrobbles = scrobbles,
-                avgPerDay = scrobbles / periodDays(period, now, profile, dao.oldestUts()),
+                avgPerDay = scrobbles / effectiveDays(range, profile, null),
                 artists = artists.size.toLong(),
                 discoveryRate = null, newArtists = null,
                 albums = albums.size.toLong(),
@@ -124,11 +160,11 @@ class StatsRepository(
             )
         }
 
-        // Curves & rhythm come from whatever local history is already synced.
-        val hasLocal = dao.countSince(from) > 0
-        val (bucket, timeline) = timeline(period, from, now, dao.perDay(from), profile)
+        // Curves & rhythm come from whatever own local history is already synced.
+        val perDay = if (useLocal) dao.perDay(from, to) else emptyList()
+        val (bucket, timeline) = timeline(range, perDay, profile)
         StatsSnapshot(
-            period = period,
+            range = range,
             source = DataSource.API,
             kpis = kpis,
             topArtists = artists,
@@ -136,53 +172,133 @@ class StatsRepository(
             topTracks = tracks,
             timeline = timeline,
             bucket = bucket,
-            hourly = hours(dao.perHour(from)),
-            weekday = weekdays(dao.perWeekday(from)),
-            rhythmFromLocal = hasLocal,
+            hourly = if (useLocal) hours(dao.perHour(from, to)) else IntArray(24),
+            weekday = if (useLocal) weekdays(dao.perWeekday(from, to)) else IntArray(7),
+            rhythmFromLocal = useLocal && perDay.isNotEmpty(),
         )
     }
 
     /** Weekly album charts carry no artwork – take it from the local mirror or album.getInfo. */
-    private suspend fun withCovers(key: String, albums: List<RankedItem>): List<RankedItem> = coroutineScope {
+    private suspend fun withCovers(key: String, albums: List<RankedItem>, useLocal: Boolean): List<RankedItem> = coroutineScope {
         albums.mapIndexed { i, album ->
             async {
                 if (album.imageUrl != null) return@async album
                 val artist = album.subtitle ?: return@async album
-                val img = dao.albumImage(artist, album.name) ?: if (i < 24) client.albumImage(key, artist, album.name) else null
+                val local = if (useLocal) dao.albumImage(artist, album.name) else null
+                val img = local ?: if (i < 24) client.albumImage(key, artist, album.name) else null
                 album.copy(imageUrl = img)
             }
         }.awaitAll()
     }
 
-    // ---------------------------------------------------------------- helpers
+    // ---------------------------------------------------------------- detail pages
 
-    /** Days in the period, capped to the account age so young accounts get a fair average. */
-    private fun periodDays(period: Period, now: Long, profile: UserProfile?, oldestLocal: Long?): Double {
-        val start = listOfNotNull(profile?.registeredUts?.takeIf { it > 0 }, oldestLocal).minOrNull()
-        val accountDays = start?.let { ((now - it) / 86_400.0).coerceAtLeast(1.0) }
-        val days = period.days?.toDouble()
-        return when {
-            days == null -> accountDays ?: 1.0
-            accountDays == null -> days
-            else -> minOf(days, accountDays)
-        }
+    suspend fun detail(
+        kind: ItemKind, name: String, artist: String?, range: TimeRange,
+        apiKey: String, username: String, lang: String,
+    ): ItemDetail {
+        val a = if (kind == ItemKind.ARTIST) name else artist.orEmpty()
+        val album = if (kind == ItemKind.ALBUM) name else ""
+        val track = if (kind == ItemKind.TRACK) name else ""
+        val summary = dao.itemSummary(a, album, track)
+        val perDay = dao.itemPerDay(a, album, track)
+        val now = System.currentTimeMillis() / 1000
+        val start = summary.firstUts ?: range.fromUts
+        val (bucket, timeline) = timelineFor(
+            Instant.ofEpochSecond(start).atZone(zone).toLocalDate(),
+            LocalDate.now(zone),
+            bucketForSpan((now - start) / 86_400),
+            perDay,
+        )
+        val info = runCatching { client.itemInfo(apiKey, kind, name, artist, username, lang) }.getOrNull()
+        return ItemDetail(
+            kind = kind,
+            name = name,
+            artist = artist.takeIf { kind != ItemKind.ARTIST },
+            album = null,
+            imageUrl = if (kind == ItemKind.ARTIST) null else dao.itemImage(a, album, track) ?: info?.second,
+            plays = summary.plays,
+            firstUts = summary.firstUts,
+            lastUts = summary.lastUts,
+            playsInRange = dao.itemCountBetween(a, album, track, range.fromUts, range.toUts),
+            timeline = timeline,
+            bucket = bucket,
+            topTracks = when (kind) {
+                ItemKind.ARTIST -> dao.tracksOf(a, "", 50).map { it.toRanked(ItemKind.TRACK).copy(subtitle = a) }
+                ItemKind.ALBUM -> dao.tracksOf(a, album, 100).map { it.toRanked(ItemKind.TRACK).copy(subtitle = a) }
+                ItemKind.TRACK -> emptyList()
+            },
+            topAlbums = if (kind == ItemKind.ARTIST) dao.albumsOf(a, 30).map { it.toRanked(ItemKind.ALBUM) } else emptyList(),
+            info = info?.first,
+        )
     }
 
-    private fun timeline(period: Period, from: Long, now: Long, rows: List<KeyCount>, profile: UserProfile?): Pair<Bucket, List<TimelinePoint>> {
-        val perDay = rows.mapNotNull { r -> runCatching { LocalDate.parse(r.k) to r.c }.getOrNull() }.toMap()
+    // ---------------------------------------------------------------- year in review
+
+    suspend fun availableYears(): List<Int> {
+        val oldest = dao.oldestUts() ?: return emptyList()
+        val first = Instant.ofEpochSecond(oldest).atZone(zone).year
+        val last = LocalDate.now(zone).year
+        return (last downTo first).toList()
+    }
+
+    suspend fun yearReview(year: Int): YearReview {
+        val from = LocalDate.of(year, 1, 1).atStartOfDay(zone).toEpochSecond()
+        val to = LocalDate.of(year + 1, 1, 1).atStartOfDay(zone).toEpochSecond()
+        val scrobbles = dao.countBetween(from, to)
+        val months = IntArray(12).also { arr ->
+            dao.perMonth(from, to).forEach { r -> r.k.toIntOrNull()?.takeIf { it in 1..12 }?.let { arr[it - 1] = r.c } }
+        }
+        return YearReview(
+            year = year,
+            scrobbles = scrobbles,
+            activeDays = dao.perDay(from, to).size,
+            estimatedHours = Math.round(scrobbles * AVG_TRACK_MINUTES / 60.0),
+            artists = dao.distinctArtists(from, to),
+            tracks = dao.distinctTracks(from, to),
+            newArtists = dao.newArtistsBetween(from, to),
+            topArtists = dao.topArtists(from, to, 50).map { it.toRanked(ItemKind.ARTIST) },
+            topTracks = dao.topTracks(from, to, 5).map { it.toRanked(ItemKind.TRACK) },
+            topAlbums = dao.topAlbums(from, to, 5).map { it.toRanked(ItemKind.ALBUM) },
+            topNewArtist = dao.topNewArtists(from, to, 1).firstOrNull()?.name,
+            months = months,
+            topGenres = emptyList(),
+        )
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /** Days in the range, capped to the account age so young accounts get a fair average. */
+    private fun effectiveDays(range: TimeRange, profile: UserProfile?, oldestLocal: Long?): Double {
+        val start = listOfNotNull(profile?.registeredUts?.takeIf { it > 0 }, oldestLocal).minOrNull()
+        val from = maxOf(range.fromUts, start ?: range.fromUts)
+        return ((range.toUts - from) / 86_400.0).coerceAtLeast(1.0)
+    }
+
+    private fun bucketForSpan(days: Long) = when {
+        days <= 92 -> Bucket.DAY
+        days <= 730 -> Bucket.WEEK
+        else -> Bucket.MONTH
+    }
+
+    private fun timeline(range: TimeRange, rows: List<KeyCount>, profile: UserProfile?): Pair<Bucket, List<TimelinePoint>> {
         val today = LocalDate.now(zone)
-        val start: LocalDate = if (from > 0) Instant.ofEpochSecond(from).atZone(zone).toLocalDate()
+        val end = minOf(today, Instant.ofEpochSecond(range.toUts - 1).atZone(zone).toLocalDate())
+        val start: LocalDate = if (range.fromUts > 0) Instant.ofEpochSecond(range.fromUts).atZone(zone).toLocalDate()
         else listOfNotNull(
-            perDay.keys.minOrNull(),
+            rows.firstOrNull()?.let { runCatching { LocalDate.parse(it.k) }.getOrNull() },
             profile?.registeredUts?.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it).atZone(zone).toLocalDate() },
         ).minOrNull() ?: today.minusDays(30)
-
-        val days = period.days ?: Int.MAX_VALUE
         val bucket = when {
-            days <= 90 -> Bucket.DAY
-            days <= 365 -> Bucket.WEEK
-            else -> Bucket.MONTH
+            range.period == Period.ALL -> Bucket.MONTH
+            range.period.days != null -> if (range.period.days <= 90) Bucket.DAY else Bucket.WEEK
+            else -> bucketForSpan(java.time.temporal.ChronoUnit.DAYS.between(start, end))
         }
+        return timelineFor(start, end, bucket, rows)
+    }
+
+    private fun timelineFor(start: LocalDate, end: LocalDate, bucket: Bucket, rows: List<KeyCount>): Pair<Bucket, List<TimelinePoint>> {
+        val perDay = rows.mapNotNull { r -> runCatching { LocalDate.parse(r.k) to r.c }.getOrNull() }
         val keyOf: (LocalDate) -> LocalDate = when (bucket) {
             Bucket.DAY -> { d -> d }
             Bucket.WEEK -> { d -> d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
@@ -197,8 +313,8 @@ class StatsRepository(
         perDay.forEach { (d, c) -> sums.merge(keyOf(d), c, Int::plus) }
         val points = ArrayList<TimelinePoint>()
         var cur = keyOf(start)
-        val end = keyOf(today)
-        while (!cur.isAfter(end)) {
+        val last = keyOf(maxOf(start, end))
+        while (!cur.isAfter(last)) {
             points += TimelinePoint(cur.atStartOfDay(zone).toEpochSecond(), sums[cur] ?: 0)
             cur = step(cur)
         }
@@ -217,7 +333,22 @@ class StatsRepository(
     private fun NameCount.toRanked(kind: ItemKind) = RankedItem(kind, name, sub, plays, image?.takeIf { it.isNotBlank() })
 
     companion object {
+        private fun key(item: RankedItem) = "${item.subtitle.orEmpty()}\u0000${item.name}"
+
+        /** Pure – unit tested. */
+        fun withRankDeltas(current: List<RankedItem>, previous: List<RankedItem>): List<RankedItem> {
+            val prevRanks = HashMap<String, Int>(previous.size * 2)
+            previous.forEachIndexed { i, it -> prevRanks.putIfAbsent(key(it), i + 1) }
+            return current.map { item ->
+                val prev = prevRanks[key(item)]
+                item.copy(prevRank = prev, isNew = prev == null && previous.size < PREV_LIMIT)
+            }
+        }
+
         private const val LIMIT = 1000
+        const val PREV_LIMIT = 5000
         private const val API_LIMIT = 500
+        /** Last.fm stores no track durations in scrobbles – estimate for the year review. */
+        const val AVG_TRACK_MINUTES = 3.5
     }
 }

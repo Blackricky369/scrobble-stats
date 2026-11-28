@@ -1,0 +1,10 @@
+• Englische Sprache, umschaltbar in den Einstellungen
+• Detailseiten für Künstler, Alben und Songs
+• Vergleich mit dem Vorzeitraum
+• Jahresrückblick zum Teilen
+• Eigener Zeitraum
+• Homescreen-Widget
+• Export als CSV/JSON
+• Andere öffentliche Profile ansehen
+• Screenreader-Unterstützung
+• Benachrichtigung beim ersten Sync

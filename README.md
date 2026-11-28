@@ -10,24 +10,29 @@
 *[English version below](#english)*
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" width="24%" alt="Übersicht" />
-  <img src="docs/screenshots/analysis.png" width="24%" alt="Analyse mit Schlagwortwolke" />
-  <img src="docs/screenshots/rankings.png" width="24%" alt="Ranglisten" />
-  <img src="docs/screenshots/setup.png" width="24%" alt="Einrichtung" />
+  <img src="docs/screenshots/overview.png" width="19%" alt="Overview" />
+  <img src="docs/screenshots/analysis.png" width="19%" alt="Analysis with tag cloud" />
+  <img src="docs/screenshots/detail.png" width="19%" alt="Artist detail page" />
+  <img src="docs/screenshots/review.png" width="19%" alt="Year in review" />
+  <img src="docs/screenshots/rankings.png" width="19%" alt="Rankings" />
 </p>
+<p align="center"><img src="docs/screenshots/widget.png" width="50%" alt="Home screen widget" /></p>
 
 ## Funktionen
 
 - **Profil-Header** mit Registrierungsdatum, Tagen seit Beitritt und Live-„Läuft gerade“-Banner mit animiertem Equalizer
-- **KPIs**: Scrobbles (Ø pro Tag), Künstler (Entdeckungsrate), Alben, Songs
+- **KPIs**: Scrobbles, Künstler, Alben, Songs – mit **Vergleich zum Vorzeitraum** (▲ / ▼)
 - **Bubble-Chart** der Top-Künstler (eigenes Circle-Packing, antippbar)
-- **Hör-Verlauf** als Flächendiagramm (pro Tag / Woche / Monat, mit Scrubbing)
-- **Donut-Diagramm** der Künstler-Verteilung mit Legende
-- **Schlagwortwolke** deiner Genres & Stile – aus den Last.fm-Tags deiner Top-Künstler, gewichtet nach deinen Plays
-- **Hör-Rhythmus** nach Uhrzeit (0–23 Uhr) und Wochentag
-- **Top-Alben** als Cover-Raster mit Play-Badges
-- **Ranglisten** (Künstler / Alben / Songs) mit Suche, Sortierung und Fortschrittsbalken
-- Zeiträume: 7 / 30 / 60 Tage, 3 / 6 / 9 / 12 Monate, gesamte Zeit
+- **Hör-Verlauf** als Flächendiagramm, **Donut** der Künstler-Verteilung
+- **Schlagwortwolke** deiner Genres aus Last.fm-Tags, gewichtet nach deinen Plays
+- **Hör-Rhythmus** nach Uhrzeit und Wochentag, **Top-Alben** als Cover-Raster
+- **Ranglisten** mit Suche, Sortierung und Rangänderungen (▲3 / ▼2 / NEU)
+- **Detailseiten** für Künstler, Alben und Songs: Verlauf, erstes/letztes Hören, Top-Songs, Infos von Last.fm
+- **Jahresrückblick** zum Durchwischen und als Bild teilen
+- Zeiträume 7 / 30 / 60 Tage, 3 / 6 / 9 / 12 Monate, gesamte Zeit **und eigener Zeitraum**
+- **Homescreen-Widget**, **Export** der kompletten Historie als CSV/JSON
+- **Andere öffentliche Profile** ansehen
+- **Deutsch & Englisch** (folgt der Systemsprache, umschaltbar), **Screenreader-Unterstützung**
 - AMOLED-Schwarz, umschaltbares Farbschema (Neon-Blau / Rot), Pull-to-Refresh
 
 ## Datenschutz
@@ -38,6 +43,8 @@
 - API-Key, API-Secret und Session-Key werden mit AES-256-GCM im Android-Keystore verschlüsselt
 
 ## Installation
+
+> Reproduzierbare Builds: Die APK aus den Releases lässt sich bitgenau aus dem Quellcode nachbauen.
 
 1. Installieren (Android 13 oder neuer), auf einem dieser Wege:
    - **[Zapstore](https://zapstore.dev/apps/com.scrobblestats.app)** – mit automatischen Updates
@@ -86,14 +93,16 @@ It is completely serverless and free of Google Play Services: your full scrobble
 into a local Room database and synced directly with the official Last.fm API over HTTPS, so every
 chart works offline. Works on stock Android 13+ and GrapheneOS.
 
-**Features:** profile header with live "now playing" banner · KPI tiles · bubble chart of top artists ·
-listening timeline · artist share donut · personal **tag cloud** (Last.fm tags of your top artists,
-weighted by your plays) · activity by hour and weekday · top album cover grid · searchable,
-sortable rankings · 8 time ranges (7 days … all time) · AMOLED black theme with switchable accent.
+**Features:** live "now playing" banner · key figures compared with the previous period ·
+bubble chart of top artists · listening timeline · artist share donut · personal **tag cloud** ·
+listening rhythm by hour and weekday · top album cover grid · rankings with rank changes ·
+**detail pages** for artists, albums and tracks · **year in review** to share · custom date ranges ·
+home screen **widget** · **export** as CSV/JSON · view other public profiles · English & German ·
+screen reader support · AMOLED black theme with switchable accent.
 
 **Install:** get it on [Zapstore](https://zapstore.dev/apps/com.scrobblestats.app), via Obtainium, or grab the APK from [Releases](../../releases/latest); then create a free API key at
 <https://www.last.fm/api/account/create> and enter it together with your username.
-The UI is currently in German.
+The app is available in English and German.
 
 **Build:** see *Selbst bauen* above – `./gradlew assembleRelease`.
 

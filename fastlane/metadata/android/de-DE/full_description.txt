@@ -1,12 +1,16 @@
 <p><b>Scrobble Stats</b> zeigt deine Last.fm-Statistiken als native Android-App. Die komplette Scrobble-Historie wird lokal auf dem Gerät gespiegelt – alle Auswertungen funktionieren blitzschnell und offline.</p>
 <ul>
-<li>Profil mit Registrierungsdatum und Live-„Läuft gerade“-Banner</li>
-<li>Kennzahlen: Scrobbles, Künstler, Alben, Songs</li>
+<li>Profil mit Live-„Läuft gerade“-Banner und Kennzahlen im Vergleich zum Vorzeitraum</li>
 <li>Bubble-Chart der Top-Künstler, Hör-Verlauf, Künstler-Verteilung</li>
 <li>Schlagwortwolke deiner Genres aus Last.fm-Tags, gewichtet nach deinen Plays</li>
 <li>Hör-Rhythmus nach Uhrzeit und Wochentag, Top-Alben als Cover-Raster</li>
-<li>Ranglisten mit Suche und Sortierung, 8 Zeiträume von 7 Tagen bis zur gesamten Zeit</li>
-<li>AMOLED-Schwarz mit umschaltbarem Farbschema</li>
+<li>Ranglisten mit Suche, Sortierung und Rangänderungen (▲ ▼ NEU)</li>
+<li>Detailseiten für jeden Künstler, jedes Album und jeden Song: Verlauf, erstes und letztes Hören, Top-Songs</li>
+<li>Jahresrückblick zum Durchwischen und als Bild teilen</li>
+<li>8 Zeiträume plus beliebiger eigener Zeitraum</li>
+<li>Homescreen-Widget, Export der Historie als CSV oder JSON</li>
+<li>Statistiken anderer öffentlicher Last.fm-Profile ansehen</li>
+<li>Deutsch und Englisch, Screenreader-Unterstützung, AMOLED-Schwarz</li>
 </ul>
 <p>Kein eigener Server, kein Tracking, keine Google-Dienste. Die App spricht nur per HTTPS mit der offiziellen Last.fm-API. API-Key und Session werden verschlüsselt im Android-Keystore gespeichert.</p>
 <p>Benötigt einen kostenlosen Last.fm-API-Key. Dies ist keine offizielle Last.fm-App.</p>

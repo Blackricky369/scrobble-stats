@@ -5,18 +5,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.scrobblestats.app.R
+import com.scrobblestats.app.domain.Bucket
 import com.scrobblestats.app.domain.DataSource
 import com.scrobblestats.app.domain.NowPlaying
 import com.scrobblestats.app.domain.Period
+import com.scrobblestats.app.domain.RankedItem
 import com.scrobblestats.app.domain.StatsSnapshot
 import com.scrobblestats.app.domain.TagUi
 import com.scrobblestats.app.domain.UserProfile
@@ -24,23 +31,23 @@ import com.scrobblestats.app.ui.components.AlbumGrid
 import com.scrobblestats.app.ui.components.AppCard
 import com.scrobblestats.app.ui.components.BubbleChart
 import com.scrobblestats.app.ui.components.DonutChart
+import com.scrobblestats.app.ui.components.EmptyHint
 import com.scrobblestats.app.ui.components.KpiGrid
 import com.scrobblestats.app.ui.components.NowPlayingBanner
 import com.scrobblestats.app.ui.components.ProfileHeader
+import com.scrobblestats.app.ui.components.ReviewBanner
 import com.scrobblestats.app.ui.components.RhythmBars
 import com.scrobblestats.app.ui.components.SectionTitle
 import com.scrobblestats.app.ui.components.TimelineChart
 import com.scrobblestats.app.ui.components.WordCloud
-import com.scrobblestats.app.ui.components.EmptyHint
-import com.scrobblestats.app.ui.components.fmt
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.foundation.layout.fillMaxWidth
-import com.scrobblestats.app.ui.theme.LocalAccent
 import com.scrobblestats.app.ui.components.buildSlices
+import com.scrobblestats.app.ui.components.fmt
+import com.scrobblestats.app.ui.components.periodLabel
 import com.scrobblestats.app.ui.theme.Amoled
+import com.scrobblestats.app.ui.theme.LocalAccent
 
 @Composable
-private fun ScrollPage(content: @Composable () -> Unit) {
+fun ScrollPage(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PaddingValues(horizontal = 16.dp, vertical = 8.dp)),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -53,61 +60,85 @@ private fun ScrollPage(content: @Composable () -> Unit) {
 @Composable
 fun SourceNote(stats: StatsSnapshot?) {
     if (stats == null) return
-    val text = when (stats.source) {
-        DataSource.LOCAL -> "Berechnet aus der lokalen Datenbank · offline verfügbar"
-        DataSource.API -> if (stats.period.apiPeriod == null) "Live von Last.fm (Weekly-Chart-Endpoints) · lokale Historie wird noch geladen"
-        else "Live von Last.fm · lokale Historie wird noch geladen"
+    val text = when {
+        stats.source == DataSource.LOCAL -> stringResource(R.string.source_local)
+        stats.period.apiPeriod == null -> stringResource(R.string.source_api_weekly)
+        else -> stringResource(R.string.source_api)
     }
     Text(text, color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
 }
 
 @Composable
-fun OverviewScreen(username: String, profile: UserProfile?, nowPlaying: NowPlaying?, period: Period, stats: StatsSnapshot?) {
+fun OverviewScreen(
+    username: String,
+    profile: UserProfile?,
+    nowPlaying: NowPlaying?,
+    period: Period,
+    custom: Pair<Long, Long>?,
+    stats: StatsSnapshot?,
+    onOpenItem: ((RankedItem) -> Unit)?,
+    onOpenReview: (() -> Unit)?,
+    showTimeline: Boolean = true,
+    showSourceNote: Boolean = true,
+) {
+    val label = periodLabel(period, custom)
     ScrollPage {
         ProfileHeader(profile, username)
         NowPlayingBanner(nowPlaying)
         KpiGrid(stats?.kpis, period)
-        SourceNote(stats)
+        if (showSourceNote) SourceNote(stats)
+        if (onOpenReview != null) ReviewBanner(onOpenReview)
         AppCard {
-            SectionTitle("Top-Künstler", "Blasengröße = Anzahl der Plays · ${period.label}")
-            BubbleChart(stats?.topArtists.orEmpty())
+            SectionTitle(stringResource(R.string.section_top_artists), stringResource(R.string.section_top_artists_sub, label))
+            BubbleChart(stats?.topArtists.orEmpty(), onOpen = onOpenItem)
+        }
+        if (showTimeline) AppCard {
+            SectionTitle(
+                stringResource(R.string.section_timeline),
+                stringResource(R.string.section_timeline_sub, stringResource((stats?.bucket ?: Bucket.DAY).labelRes), label),
+            )
+            TimelineChart(stats?.timeline.orEmpty(), stats?.bucket ?: Bucket.DAY)
         }
         AppCard {
-            SectionTitle("Hör-Verlauf", "Scrobbles ${stats?.bucket?.label ?: ""} · ${period.label}")
-            TimelineChart(stats?.timeline.orEmpty(), stats?.bucket ?: com.scrobblestats.app.domain.Bucket.DAY)
-        }
-        AppCard {
-            SectionTitle("Künstler-Verteilung", "Anteil an allen Scrobbles im Zeitraum")
-            DonutChart(stats?.let { buildSlices(it.topArtists, it.kpis.scrobbles) }.orEmpty())
+            SectionTitle(stringResource(R.string.section_distribution), stringResource(R.string.section_distribution_sub))
+            val other = stringResource(R.string.other)
+            DonutChart(stats?.let { buildSlices(it.topArtists, it.kpis.scrobbles, other) }.orEmpty())
         }
     }
 }
 
-private val weekdayShort = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
-private val weekdayLong = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
-
 @Composable
-fun AnalysisScreen(period: Period, stats: StatsSnapshot?, tags: TagUi? = null) {
+fun AnalysisScreen(
+    period: Period,
+    custom: Pair<Long, Long>?,
+    stats: StatsSnapshot?,
+    tags: TagUi?,
+    onOpenItem: ((RankedItem) -> Unit)?,
+) {
+    val label = periodLabel(period, custom)
+    val weekdayShort = stringArrayResource(R.array.weekdays_short)
+    val weekdayLong = stringArrayResource(R.array.weekdays_long)
+    val hourFormat = stringResource(R.string.hour_range)
     ScrollPage {
-        val note = if (stats != null && stats.source == DataSource.API) " · bisher synchronisierte Scrobbles" else ""
+        val note = if (stats != null && stats.source == DataSource.API) stringResource(R.string.note_synced_only) else ""
         AppCard {
-            SectionTitle("Schlagwortwolke", "Genres & Stile deiner Top-Künstler · ${period.label}")
+            SectionTitle(stringResource(R.string.section_tag_cloud), stringResource(R.string.section_tag_cloud_sub, label))
             TagCloudContent(tags)
         }
         AppCard {
-            SectionTitle("Tageszeit", "Aktivität nach Uhrzeit (0–23 Uhr)$note")
+            SectionTitle(stringResource(R.string.section_hours), stringResource(R.string.section_hours_sub) + note)
             RhythmBars(
                 stats?.hourly ?: IntArray(24), (0..23).map { "$it" }, tickEvery = 3,
-                detailLabel = { "%02d:00 – %02d:59 Uhr".format(it, it) },
+                detailLabel = { hourFormat.format(it, it) },
             )
         }
         AppCard {
-            SectionTitle("Wochentag", "Aktivität Mo–So$note")
-            RhythmBars(stats?.weekday ?: IntArray(7), weekdayShort, tickEvery = 1, detailLabel = { weekdayLong[it] })
+            SectionTitle(stringResource(R.string.section_weekdays), stringResource(R.string.section_weekdays_sub) + note)
+            RhythmBars(stats?.weekday ?: IntArray(7), weekdayShort.toList(), tickEvery = 1, detailLabel = { weekdayLong[it] })
         }
         AppCard {
-            SectionTitle("Top-Alben", "Cover-Raster · ${period.label}")
-            AlbumGrid(stats?.topAlbums.orEmpty())
+            SectionTitle(stringResource(R.string.section_top_albums), stringResource(R.string.section_top_albums_sub, label))
+            AlbumGrid(stats?.topAlbums.orEmpty(), onOpen = onOpenItem)
         }
         SourceNote(stats)
     }
@@ -121,7 +152,7 @@ private fun TagCloudContent(tags: TagUi?) {
             WordCloud(cloud)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Basierend auf Last.fm-Tags von ${cloud.artistsUsed.fmt()} Künstlern, gewichtet nach deinen Plays",
+                stringResource(R.string.tag_cloud_footer, cloud.artistsUsed.fmt()),
                 color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall,
             )
         }
@@ -130,7 +161,7 @@ private fun TagCloudContent(tags: TagUi?) {
             val t = tags ?: TagUi(loading = true)
             Column(Modifier.fillMaxWidth().padding(vertical = 20.dp)) {
                 Text(
-                    if (t.total > 0) "Lade Schlagwörter … ${t.done.fmt()} / ${t.total.fmt()} Künstler" else "Lade Schlagwörter …",
+                    if (t.total > 0) stringResource(R.string.tags_loading_progress, t.done.fmt(), t.total.fmt()) else stringResource(R.string.tags_loading),
                     color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(8.dp))

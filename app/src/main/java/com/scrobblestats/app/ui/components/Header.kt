@@ -14,6 +14,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,9 +42,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.scrobblestats.app.R
 import com.scrobblestats.app.domain.Kpis
 import com.scrobblestats.app.domain.NowPlaying
 import com.scrobblestats.app.domain.Period
@@ -48,17 +58,14 @@ import com.scrobblestats.app.domain.UserProfile
 import com.scrobblestats.app.ui.theme.Amoled
 import com.scrobblestats.app.ui.theme.LocalAccent
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
-
-private val dateFmt = DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMAN)
 
 @Composable
 fun ProfileHeader(profile: UserProfile?, username: String) {
     val accent = LocalAccent.current
-    AppCard {
+    AppCard(Modifier.semantics(mergeDescendants = true) {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(76.dp).background(
@@ -78,10 +85,13 @@ fun ProfileHeader(profile: UserProfile?, username: String) {
                 Spacer(Modifier.height(8.dp))
                 if (profile != null && profile.registeredUts > 0) {
                     val reg = Instant.ofEpochSecond(profile.registeredUts).atZone(ZoneId.systemDefault()).toLocalDate()
-                    val days = ChronoUnit.DAYS.between(reg, java.time.LocalDate.now()).coerceAtLeast(0)
-                    Text("Dabei seit ${reg.format(dateFmt)}", color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    val days = ChronoUnit.DAYS.between(reg, LocalDate.now()).coerceAtLeast(0).toInt()
+                    Text(
+                        stringResource(R.string.member_since, formatDate(profile.registeredUts)),
+                        color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall,
+                    )
                     Spacer(Modifier.height(4.dp))
-                    Badge("${days.fmt()} Tage dabei")
+                    Badge(pluralStringResource(R.plurals.days_member, days, days.fmt()))
                 }
             }
         }
@@ -96,8 +106,9 @@ fun NowPlayingBanner(np: NowPlaying?) {
     ) {
         val accent = LocalAccent.current
         val item = np ?: return@AnimatedVisibility
+        val description = stringResource(R.string.a11y_now_playing, item.track, item.artist)
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
             shape = RoundedCornerShape(20.dp),
             color = Color.Transparent,
             border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
@@ -111,7 +122,7 @@ fun NowPlayingBanner(np: NowPlaying?) {
                 Artwork(item.imageUrl, item.album ?: item.track, Modifier.size(52.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("LÄUFT GERADE", color = accent, style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.now_playing_label).uppercase(), color = accent, style = MaterialTheme.typography.labelSmall)
                     Text(item.track, color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(item.artist, item.album).joinToString(" · "),
@@ -155,19 +166,23 @@ fun Equalizer(modifier: Modifier, color: Color, bars: Int = 4) {
 @Composable
 fun KpiGrid(kpis: Kpis?, period: Period) {
     val k = kpis
+    val prev = k?.previous
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (prev != null) {
+            Text(stringResource(R.string.kpi_compare_hint), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             KpiTile(
-                Modifier.weight(1f), "Scrobbles", k?.scrobbles?.fmt(),
-                k?.let { "Ø ${it.avgPerDay.fmt1()} pro Tag" },
+                Modifier.weight(1f), stringResource(R.string.kpi_scrobbles), k?.scrobbles, prev?.scrobbles,
+                k?.let { stringResource(R.string.kpi_avg_per_day, it.avgPerDay.fmt1()) },
             )
             KpiTile(
-                Modifier.weight(1f), "Künstler", k?.artists?.fmt(),
+                Modifier.weight(1f), stringResource(R.string.kpi_artists), k?.artists, prev?.artists,
                 k?.let {
                     when {
-                        it.discoveryRate != null -> "${it.discoveryRate.pct()} neu entdeckt"
-                        period == Period.ALL && it.artists > 0 -> "Ø ${(it.scrobbles.toDouble() / it.artists).fmt1()} Plays je Künstler"
-                        it.scrobbles > 0 -> "${(it.artists.toDouble() / it.scrobbles).pct()} Entdeckungsrate"
+                        it.discoveryRate != null -> stringResource(R.string.kpi_new_discovered, it.discoveryRate.pct())
+                        period == Period.ALL && it.artists > 0 -> stringResource(R.string.kpi_plays_per_artist, (it.scrobbles.toDouble() / it.artists).fmt1())
+                        it.scrobbles > 0 -> stringResource(R.string.kpi_discovery_rate, (it.artists.toDouble() / it.scrobbles).pct())
                         else -> null
                     }
                 },
@@ -175,33 +190,65 @@ fun KpiGrid(kpis: Kpis?, period: Period) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             KpiTile(
-                Modifier.weight(1f), "Alben", k?.albums?.fmt(),
-                k?.takeIf { it.albums > 0 }?.let { "Ø ${(it.scrobbles.toDouble() / it.albums).fmt1()} Plays je Album" },
+                Modifier.weight(1f), stringResource(R.string.kpi_albums), k?.albums, prev?.albums,
+                k?.takeIf { it.albums > 0 }?.let { stringResource(R.string.kpi_plays_per_album, (it.scrobbles.toDouble() / it.albums).fmt1()) },
             )
             KpiTile(
-                Modifier.weight(1f), "Songs", k?.tracks?.fmt(),
-                k?.takeIf { it.tracks > 0 }?.let { "Ø ${(it.scrobbles.toDouble() / it.tracks).fmt1()} Plays je Song" },
+                Modifier.weight(1f), stringResource(R.string.kpi_tracks), k?.tracks, prev?.tracks,
+                k?.takeIf { it.tracks > 0 }?.let { stringResource(R.string.kpi_plays_per_track, (it.scrobbles.toDouble() / it.tracks).fmt1()) },
             )
         }
     }
 }
 
 @Composable
-private fun KpiTile(modifier: Modifier, label: String, value: String?, sub: String?) {
+private fun KpiTile(modifier: Modifier, label: String, value: Long?, previous: Long?, sub: String?) {
     val accent = LocalAccent.current
+    val delta = value?.let { deltaText(it, previous) }
+    val description = listOfNotNull(
+        label, value?.fmt(), sub,
+        delta?.let { stringResource(if (it.second) R.string.a11y_delta_up else R.string.a11y_delta_down, it.first.drop(2)) },
+    ).joinToString(", ")
     Surface(
-        modifier = modifier.aspectRatio(1.55f),
+        modifier = modifier.aspectRatio(1.55f).clearAndSetSemantics { contentDescription = description },
         shape = RoundedCornerShape(20.dp),
         color = Amoled.Card,
         border = BorderStroke(1.dp, Amoled.Outline),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(label.uppercase(), color = Amoled.TextSecondary, style = MaterialTheme.typography.labelSmall)
-            Text(
-                value ?: "–", color = Amoled.TextPrimary, style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold, maxLines = 1,
-            )
+            Text(label.uppercase(), color = Amoled.TextSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    value?.fmt() ?: "–", color = Amoled.TextPrimary, style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(6.dp))
+                if (value != null) DeltaChip(value, previous)
+            }
             Text(sub ?: " ", color = accent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Entry point to the year in review on the overview. */
+@Composable
+fun ReviewBanner(onOpen: () -> Unit) {
+    val accent = LocalAccent.current
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.review_open), onClick = onOpen),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, Amoled.Outline),
+    ) {
+        Row(
+            Modifier.background(Brush.horizontalGradient(listOf(Amoled.Card, accent.copy(alpha = 0.18f)))).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.review_title), color = Amoled.TextPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.review_banner_sub), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = accent)
         }
     }
 }

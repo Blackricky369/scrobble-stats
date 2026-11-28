@@ -17,6 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.scrobblestats.app.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,7 +97,7 @@ internal fun pack(radii: List<Float>, aspect: Float): List<Circle> {
 }
 
 @Composable
-fun BubbleChart(items: List<RankedItem>, modifier: Modifier = Modifier, maxBubbles: Int = 30) {
+fun BubbleChart(items: List<RankedItem>, modifier: Modifier = Modifier, maxBubbles: Int = 30, onOpen: ((RankedItem) -> Unit)? = null) {
     val accent = LocalAccent.current
     val data = remember(items) { items.filter { it.plays > 0 }.take(maxBubbles) }
     val total = remember(items) { items.sumOf { it.plays }.coerceAtLeast(1) }
@@ -110,10 +115,14 @@ fun BubbleChart(items: List<RankedItem>, modifier: Modifier = Modifier, maxBubbl
     }
 
     Column(modifier) {
-        if (data.isEmpty()) { EmptyHint("Keine Künstler im Zeitraum"); return@Column }
+        if (data.isEmpty()) { EmptyHint(stringResource(R.string.empty_artists)); return@Column }
         var layout by remember { mutableStateOf<List<Circle>>(emptyList()) }
+        val description = stringResource(
+            R.string.a11y_bubble_chart,
+            data.take(5).joinToString(", ") { "${it.name} ${it.plays.fmt()}" },
+        )
         Canvas(
-            Modifier.fillMaxWidth().aspectRatio(aspect)
+            Modifier.fillMaxWidth().aspectRatio(aspect).semantics { contentDescription = description }
                 .pointerInput(data) {
                     detectTapGestures { p ->
                         val hit = layout.indexOfFirst { hypot(p.x - it.x, p.y - it.y) <= it.r }
@@ -175,17 +184,18 @@ fun BubbleChart(items: List<RankedItem>, modifier: Modifier = Modifier, maxBubbl
         Surface(shape = RoundedCornerShape(14.dp), color = Amoled.CardRaised, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (sel == null) {
-                    Text("Tippe auf eine Blase für Details", color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.bubble_hint), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("#${selected!! + 1}", color = accent, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(sel.name, color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${sel.plays.fmt()} Plays · ${(sel.plays.toDouble() / total).pct()} Anteil",
+                            stringResource(R.string.plays_and_share, sel.plays.fmt(), (sel.plays.toDouble() / total).pct()),
                             color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    if (onOpen != null) TextButton(onClick = { onOpen(sel) }) { Text(stringResource(R.string.details), color = accent) }
                 }
             }
         }

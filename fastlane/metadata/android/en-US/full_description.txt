@@ -1,12 +1,16 @@
 <p><b>Scrobble Stats</b> shows your Last.fm statistics in a native Android app. Your complete scrobble history is mirrored locally on the device, so every chart is fast and works offline.</p>
 <ul>
-<li>Profile with registration date and a live "now playing" banner</li>
-<li>Key figures: scrobbles, artists, albums, tracks</li>
+<li>Profile with a live "now playing" banner and key figures compared with the previous period</li>
 <li>Bubble chart of top artists, listening timeline, artist share donut</li>
 <li>Tag cloud of your genres from Last.fm tags, weighted by your plays</li>
 <li>Listening rhythm by hour and weekday, top albums as a cover grid</li>
-<li>Searchable, sortable rankings and 8 time ranges from 7 days to all time</li>
-<li>AMOLED black theme with switchable accent colour</li>
+<li>Rankings with search, sorting and rank changes (▲ ▼ NEW)</li>
+<li>Detail pages for every artist, album and track: history, first and last play, top tracks</li>
+<li>Year in review to swipe through and share as an image</li>
+<li>8 time ranges plus any custom date range</li>
+<li>Home screen widget, export of your history as CSV or JSON</li>
+<li>View the statistics of other public Last.fm profiles</li>
+<li>English and German, screen reader support, AMOLED black theme</li>
 </ul>
 <p>No own server, no tracking, no Google services. The app only talks to the official Last.fm API over HTTPS. API key and session are stored encrypted in the Android Keystore.</p>
-<p>Requires a free Last.fm API key. The user interface is currently in German. This is not an official Last.fm app.</p>
+<p>Requires a free Last.fm API key. This is not an official Last.fm app.</p>

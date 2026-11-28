@@ -23,20 +23,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import com.scrobblestats.app.R
 import com.scrobblestats.app.domain.RankedItem
 import com.scrobblestats.app.ui.theme.LocalAccent
 
 @Composable
-fun AlbumGrid(albums: List<RankedItem>, columns: Int = 3, max: Int = 15) {
+fun AlbumGrid(albums: List<RankedItem>, columns: Int = 3, max: Int = 15, onOpen: ((RankedItem) -> Unit)? = null) {
     val accent = LocalAccent.current
     val items = albums.take(max)
-    if (items.isEmpty()) { EmptyHint("Keine Alben im Zeitraum"); return }
+    if (items.isEmpty()) { EmptyHint(stringResource(R.string.empty_albums)); return }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.chunked(columns).forEachIndexed { row, chunk ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 chunk.forEachIndexed { col, album ->
                     val rank = row * columns + col + 1
-                    Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))) {
+                    val description = stringResource(R.string.a11y_album_tile, rank, album.name, album.subtitle.orEmpty(), album.plays.fmt())
+                    Box(
+                        Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                            .clearAndSetSemantics { contentDescription = description }
+                            .then(if (onOpen != null) Modifier.clickable { onOpen(album) } else Modifier)
+                    ) {
                         Artwork(album.imageUrl, album.name, Modifier.fillMaxSize())
                         Box(
                             Modifier.fillMaxSize().background(

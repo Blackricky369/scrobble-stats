@@ -3,19 +3,31 @@
 package com.scrobblestats.app
 
 import android.app.Application
+import android.app.LocaleManager
+import android.net.Uri
+import android.os.LocaleList
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.viewModelScope
+import com.scrobblestats.app.data.ExportFormat
 import com.scrobblestats.app.data.SyncWorker
 import com.scrobblestats.app.domain.AccentScheme
+import com.scrobblestats.app.domain.AppLanguage
 import com.scrobblestats.app.domain.Credentials
+import com.scrobblestats.app.domain.ItemDetail
+import com.scrobblestats.app.domain.ItemKind
 import com.scrobblestats.app.domain.NowPlaying
 import com.scrobblestats.app.domain.Period
 import com.scrobblestats.app.domain.StatsSnapshot
 import com.scrobblestats.app.domain.SyncStatus
 import com.scrobblestats.app.domain.TagUi
+import com.scrobblestats.app.domain.TimeRange
 import com.scrobblestats.app.domain.UserProfile
+import com.scrobblestats.app.domain.YearReview
+import com.scrobblestats.app.ui.components.fmt
+import com.scrobblestats.app.widget.WidgetUpdater
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -34,6 +46,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 sealed interface AuthState {
     data object Loading : AuthState
@@ -50,10 +65,30 @@ data class SessionUi(
     val pendingToken: String? = null,
 )
 
+data class DetailKey(val kind: ItemKind, val name: String, val artist: String?)
+data class DetailUi(val key: DetailKey, val data: ItemDetail? = null, val error: String? = null)
+
+data class ReviewUi(
+    val years: List<Int> = emptyList(),
+    val year: Int? = null,
+    val data: YearReview? = null,
+    val loading: Boolean = false,
+)
+
+data class FriendUi(
+    val username: String,
+    val profile: UserProfile? = null,
+    val period: Period = Period.D30,
+    val stats: Map<Period, StatsSnapshot> = emptyMap(),
+    val loading: Boolean = true,
+    val error: String? = null,
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val container = (app as ScrobbleStatsApp).container
     private val settings = container.settings
     private val dao = container.database.scrobbleDao()
+    private val errors = container.errors
 
     val auth: StateFlow<AuthState> = settings.credentials
         .map { if (it == null) AuthState.LoggedOut else AuthState.LoggedIn(it) }
@@ -67,6 +102,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _period = MutableStateFlow(Period.D30)
     val period: StateFlow<Period> = _period.asStateFlow()
+
+    /** Selected custom window [from, to) in unix seconds. */
+    private val _custom = MutableStateFlow<Pair<Long, Long>?>(null)
+    val custom: StateFlow<Pair<Long, Long>?> = _custom.asStateFlow()
 
     private val _profile = MutableStateFlow<UserProfile?>(null)
     val profile: StateFlow<UserProfile?> = _profile.asStateFlow()
@@ -90,6 +129,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    /** One-off messages for a snackbar (export finished, …). */
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages
+
     private val _setup = MutableStateFlow(SetupState())
     val setup: StateFlow<SetupState> = _setup.asStateFlow()
 
@@ -98,6 +141,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _openUrl = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val openUrl: SharedFlow<String> = _openUrl
+
+    private val _detail = MutableStateFlow<DetailUi?>(null)
+    val detail: StateFlow<DetailUi?> = _detail.asStateFlow()
+    private var detailJob: Job? = null
+
+    private val _review = MutableStateFlow(ReviewUi())
+    val review: StateFlow<ReviewUi> = _review.asStateFlow()
+
+    private val _friend = MutableStateFlow<FriendUi?>(null)
+    val friend: StateFlow<FriendUi?> = _friend.asStateFlow()
+    private var friendJob: Job? = null
+
+    private val _language = MutableStateFlow(readLanguage())
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
 
     private var sessionJob: Job? = null
     private var statsJob: Job? = null
@@ -116,12 +173,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         container.syncEngine.refreshStatus()
         launch { loadProfile(creds) }
         launch { loadStats(_period.value, force = true) }
-        launch { container.syncEngine.sync() }
+        SyncWorker.runNow(getApplication())
         // Recalculate whenever new scrobbles arrive in the local database.
         launch {
             dao.observeCount().drop(1).debounce(2_000).distinctUntilChanged().collectLatest {
                 _stats.value = emptyMap()
                 _tags.value = emptyMap()
+                _review.update { it.copy(data = null) }
                 loadStats(_period.value, force = true)
             }
         }
@@ -129,32 +187,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         launch {
             ProcessLifecycleOwner.get().lifecycle.currentStateFlow.collectLatest { st ->
                 while (st.isAtLeast(Lifecycle.State.STARTED) && isActive) {
+                    val before = _nowPlaying.value
                     _nowPlaying.value = runCatching { container.lastFm.nowPlaying(creds.apiKey, creds.username) }
                         .getOrElse { _nowPlaying.value }
+                    if (before != _nowPlaying.value) runCatching { WidgetUpdater.update(getApplication(), _nowPlaying.value, fetch = false) }
                     delay(30_000)
                 }
             }
         }
     }
 
+    private fun currentCreds(): Credentials? = (auth.value as? AuthState.LoggedIn)?.creds
+
     private suspend fun loadProfile(creds: Credentials) {
         runCatching { container.lastFm.userInfo(creds.apiKey, creds.username) }
             .onSuccess { _profile.value = it }
-            .onFailure { if (_profile.value == null) _error.value = it.message }
+            .onFailure { if (_profile.value == null) _error.value = errors.of(it) }
     }
 
+    fun rangeOf(p: Period): TimeRange? = if (p == Period.CUSTOM) _custom.value?.let { TimeRange(p, it.first, it.second) }
+    else container.stats.rangeFor(p)
+
     private suspend fun loadStats(p: Period, force: Boolean = false) {
-        val creds = (auth.value as? AuthState.LoggedIn)?.creds ?: settings.currentCredentials() ?: return
+        val creds = currentCreds() ?: settings.currentCredentials() ?: return
         if (!force && _stats.value.containsKey(p)) return
+        val range = rangeOf(p) ?: return
         _loading.value = true
         try {
-            val snapshot = container.stats.load(p, creds, _profile.value)
+            val snapshot = container.stats.load(range, creds, _profile.value)
             _stats.update { it + (p to snapshot) }
             _error.value = null
             loadTags(p, snapshot, creds)
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            _error.value = e.message ?: "Fehler beim Laden"
+            if (e is CancellationException) throw e
+            _error.value = errors.of(e)
         } finally {
             _loading.value = false
         }
@@ -171,23 +237,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _tags.update { it + (p to TagUi(cloud = cloud)) }
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _tags.update { it + (p to TagUi(error = e.message ?: "Schlagwörter konnten nicht geladen werden")) }
+                if (e is CancellationException) throw e
+                _tags.update { it + (p to TagUi(error = errors.of(e))) }
             }
         }
     }
 
     fun selectPeriod(p: Period) {
+        if (p == Period.CUSTOM && _custom.value == null) return
         _period.value = p
         statsJob?.cancel()
         statsJob = viewModelScope.launch { loadStats(p) }
     }
 
+    /** [startUtcMillis]/[endUtcMillis] are the UTC-midnight values of a date range picker (end inclusive). */
+    fun setCustomRange(startUtcMillis: Long, endUtcMillis: Long) {
+        val zone = ZoneId.systemDefault()
+        val startDate = Instant.ofEpochMilli(startUtcMillis).atOffset(ZoneOffset.UTC).toLocalDate()
+        val endDate = Instant.ofEpochMilli(endUtcMillis).atOffset(ZoneOffset.UTC).toLocalDate()
+        val from = startDate.atStartOfDay(zone).toEpochSecond()
+        val to = endDate.plusDays(1).atStartOfDay(zone).toEpochSecond()
+        _custom.value = from to to
+        _stats.update { it - Period.CUSTOM }
+        _tags.update { it - Period.CUSTOM }
+        tagJobs[Period.CUSTOM]?.cancel()
+        selectPeriod(Period.CUSTOM)
+    }
+
     fun refresh() {
-        val creds = (auth.value as? AuthState.LoggedIn)?.creds ?: return
+        val creds = currentCreds() ?: return
         viewModelScope.launch {
             _refreshing.value = true
-            launch { container.syncEngine.sync() }
+            SyncWorker.runNow(getApplication())
             loadProfile(creds)
             _nowPlaying.value = runCatching { container.lastFm.nowPlaying(creds.apiKey, creds.username) }.getOrNull()
             _stats.value = emptyMap()
@@ -197,7 +278,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun syncNow() = viewModelScope.launch { container.syncEngine.sync() }
+    fun syncNow() = SyncWorker.runNow(getApplication())
 
     fun dismissError() { _error.value = null }
 
@@ -210,6 +291,118 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (enabled) SyncWorker.schedule(getApplication()) else SyncWorker.cancel(getApplication())
     }
 
+    // ------------------------------------------------------------------ language
+
+    private fun readLanguage(): AppLanguage {
+        val tags = getApplication<Application>().getSystemService(LocaleManager::class.java).applicationLocales.toLanguageTags()
+        return when {
+            tags.startsWith("de") -> AppLanguage.GERMAN
+            tags.startsWith("en") -> AppLanguage.ENGLISH
+            else -> AppLanguage.SYSTEM
+        }
+    }
+
+    /** Per-app language (Android 13+). The activity is recreated by the system. */
+    fun setLanguage(l: AppLanguage) {
+        _language.value = l
+        getApplication<Application>().getSystemService(LocaleManager::class.java).applicationLocales =
+            if (l == AppLanguage.SYSTEM) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(l.tag)
+    }
+
+    private fun apiLang(): String = getApplication<Application>().resources.configuration.locales[0].language
+
+    // ------------------------------------------------------------------ detail pages
+
+    fun openDetail(kind: ItemKind, name: String, artist: String?) {
+        val creds = currentCreds() ?: return
+        val key = DetailKey(kind, name, artist)
+        _detail.value = DetailUi(key)
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
+            try {
+                val range = rangeOf(_period.value) ?: container.stats.rangeFor(Period.ALL)
+                val d = container.stats.detail(kind, name, artist, range, creds.apiKey, creds.username, apiLang())
+                if (_detail.value?.key == key) _detail.value = DetailUi(key, d)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (_detail.value?.key == key) _detail.value = DetailUi(key, error = errors.of(e))
+            }
+        }
+    }
+
+    fun closeDetail() { detailJob?.cancel(); _detail.value = null }
+
+    // ------------------------------------------------------------------ year in review
+
+    fun openReview() = viewModelScope.launch {
+        val years = container.stats.availableYears()
+        _review.value = ReviewUi(years = years)
+        years.firstOrNull()?.let { selectYear(it) }
+    }
+
+    fun selectYear(year: Int) {
+        val creds = currentCreds() ?: return
+        _review.update { it.copy(year = year, data = null, loading = true) }
+        viewModelScope.launch {
+            try {
+                val r = container.stats.yearReview(year)
+                val genres = runCatching { container.tags.cloud(creds.apiKey, r.topArtists).words.take(5).map { it.label } }.getOrDefault(emptyList())
+                val review = r.copy(topArtists = r.topArtists.take(5), topGenres = genres)
+                if (_review.value.year == year) _review.update { it.copy(data = review, loading = false) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _review.update { it.copy(loading = false) }
+                _error.value = errors.of(e)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ other users
+
+    fun openFriend(username: String) {
+        val name = username.trim().ifEmpty { return }
+        _friend.value = FriendUi(name)
+        loadFriend(Period.D30)
+    }
+
+    fun friendPeriod(p: Period) {
+        if (p == Period.CUSTOM) return
+        _friend.update { it?.copy(period = p) }
+        if (_friend.value?.stats?.containsKey(p) != true) loadFriend(p)
+    }
+
+    private fun loadFriend(p: Period) {
+        val creds = currentCreds() ?: return
+        val f = _friend.value ?: return
+        friendJob?.cancel()
+        friendJob = viewModelScope.launch {
+            _friend.update { it?.copy(loading = true, error = null) }
+            try {
+                val profile = f.profile ?: container.lastFm.userInfo(creds.apiKey, f.username)
+                val friendCreds = Credentials(profile.name, creds.apiKey)
+                val stats = container.stats.load(container.stats.rangeFor(p), friendCreds, profile, useLocal = false)
+                _friend.update { it?.copy(profile = profile, stats = it.stats + (p to stats), loading = false) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _friend.update { it?.copy(loading = false, error = errors.of(e)) }
+            }
+        }
+    }
+
+    fun closeFriend() { friendJob?.cancel(); _friend.value = null }
+
+    // ------------------------------------------------------------------ export
+
+    fun export(uri: Uri, format: ExportFormat) = viewModelScope.launch {
+        try {
+            val n = container.exporter.export(getApplication(), uri, format)
+            _messages.tryEmit(getApplication<Application>().resources.getQuantityString(R.plurals.export_done, n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), n.fmt()))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            _messages.tryEmit(getApplication<Application>().getString(R.string.export_failed, errors.of(e)))
+        }
+    }
+
     // ------------------------------------------------------------------ setup / login
 
     fun login(username: String, apiKey: String, apiSecret: String?, password: String?) {
@@ -217,7 +410,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val key = apiKey.trim()
         val secret = apiSecret?.trim()?.takeIf { it.isNotEmpty() }
         if (user.isEmpty() || key.length != 32) {
-            _setup.value = SetupState(error = "Bitte Benutzernamen und einen 32-stelligen API-Key eingeben.")
+            _setup.value = SetupState(error = getApplication<Application>().getString(R.string.setup_error_input))
             return
         }
         viewModelScope.launch {
@@ -236,8 +429,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (settings.autoSync.first()) SyncWorker.schedule(getApplication())
                 _setup.value = SetupState()
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _setup.value = SetupState(error = e.message ?: "Anmeldung fehlgeschlagen")
+                if (e is CancellationException) throw e
+                _setup.value = SetupState(error = errors.of(e))
             }
         }
     }
@@ -247,7 +440,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         container.syncEngine.wipe()
         container.tags.clear()
         _tags.value = emptyMap()
+        _custom.value = null
+        _period.value = Period.D30
         settings.logout()
+        runCatching { WidgetUpdater.update(getApplication(), fetch = false) }
     }
 
     fun resetLocalData() = viewModelScope.launch {
@@ -255,67 +451,70 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         container.tags.clear()
         _stats.value = emptyMap()
         _tags.value = emptyMap()
-        container.syncEngine.sync()
+        SyncWorker.runNow(getApplication())
     }
 
     // ------------------------------------------------------------------ optional Last.fm session
 
+    private fun str(id: Int, vararg args: Any) = getApplication<Application>().getString(id, *args)
+
     fun mobileLogin(apiSecret: String, password: String) {
-        val creds = (auth.value as? AuthState.LoggedIn)?.creds ?: return
+        val creds = currentCreds() ?: return
         viewModelScope.launch {
             _session.value = SessionUi(busy = true)
             try {
                 val secret = apiSecret.trim().ifEmpty { settings.apiSecret() ?: "" }
-                require(secret.isNotEmpty()) { "API-Secret fehlt" }
+                require(secret.isNotEmpty()) { str(R.string.session_secret_missing) }
                 val (name, key) = container.lastFm.mobileSession(creds.apiKey, secret, creds.username, password)
                 settings.saveApiSecret(secret)
                 settings.saveSession(name, key)
-                _session.value = SessionUi(message = "Verbunden als $name")
+                _session.value = SessionUi(message = str(R.string.session_connected_as, name))
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _session.value = SessionUi(error = e.message ?: "Login fehlgeschlagen")
+                if (e is CancellationException) throw e
+                _session.value = SessionUi(error = errors.of(e))
             }
         }
     }
 
     fun startWebAuth(apiSecret: String) {
-        val creds = (auth.value as? AuthState.LoggedIn)?.creds ?: return
+        val creds = currentCreds() ?: return
         viewModelScope.launch {
             _session.value = SessionUi(busy = true)
             try {
                 val secret = apiSecret.trim().ifEmpty { settings.apiSecret() ?: "" }
-                require(secret.isNotEmpty()) { "API-Secret fehlt" }
+                require(secret.isNotEmpty()) { str(R.string.session_secret_missing) }
                 settings.saveApiSecret(secret)
                 val token = container.lastFm.authToken(creds.apiKey, secret)
-                _session.value = SessionUi(pendingToken = token, message = "Im Browser bestätigen und danach zurückkehren.")
+                _session.value = SessionUi(pendingToken = token, message = str(R.string.session_confirm_in_browser))
                 _openUrl.tryEmit(container.lastFm.webAuthUrl(creds.apiKey, token))
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _session.value = SessionUi(error = e.message ?: "Web-Login fehlgeschlagen")
+                if (e is CancellationException) throw e
+                _session.value = SessionUi(error = errors.of(e))
             }
         }
     }
 
     /** Called on the deep-link callback (scrobblestats://auth?token=…) or manually. */
     fun completeWebAuth(token: String? = null) {
-        val creds = (auth.value as? AuthState.LoggedIn)?.creds ?: return
+        val creds = currentCreds() ?: return
         val t = token ?: _session.value.pendingToken ?: return
         viewModelScope.launch {
             _session.value = _session.value.copy(busy = true, error = null)
             try {
-                val secret = settings.apiSecret() ?: error("API-Secret fehlt")
+                val secret = settings.apiSecret() ?: error(str(R.string.session_secret_missing))
                 val (name, key) = container.lastFm.webSession(creds.apiKey, secret, t)
-                settings.saveSession(name.ifBlank { creds.username }, key)
-                _session.value = SessionUi(message = "Verbunden als ${name.ifBlank { creds.username }}")
+                val shown = name.ifBlank { creds.username }
+                settings.saveSession(shown, key)
+                _session.value = SessionUi(message = str(R.string.session_connected_as, shown))
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _session.value = _session.value.copy(busy = false, error = e.message)
+                if (e is CancellationException) throw e
+                _session.value = _session.value.copy(busy = false, error = errors.of(e))
             }
         }
     }
 
     fun disconnectSession() = viewModelScope.launch {
         settings.clearSession()
-        _session.value = SessionUi(message = "Session getrennt")
+        _session.value = SessionUi(message = str(R.string.session_disconnected))
     }
 }

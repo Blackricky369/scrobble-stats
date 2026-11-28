@@ -1,0 +1,10 @@
+• English language, switchable in the settings
+• Detail pages for artists, albums and tracks
+• Comparison with the previous period
+• Year in review to share
+• Custom date range
+• Home screen widget
+• Export as CSV/JSON
+• View other public profiles
+• Screen reader support
+• Notification while the first sync runs

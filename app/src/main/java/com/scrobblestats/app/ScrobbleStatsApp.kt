@@ -25,6 +25,7 @@ class ScrobbleStatsApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        SyncWorker.ensureChannel(this)
         appScope.launch {
             if (container.settings.currentCredentials() != null && container.settings.autoSync.first()) {
                 SyncWorker.schedule(this@ScrobbleStatsApp)

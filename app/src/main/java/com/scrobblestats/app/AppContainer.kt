@@ -1,12 +1,14 @@
 package com.scrobblestats.app
 
 import android.content.Context
+import com.scrobblestats.app.data.Exporter
 import com.scrobblestats.app.data.SettingsRepository
 import com.scrobblestats.app.data.StatsRepository
 import com.scrobblestats.app.data.SyncEngine
 import com.scrobblestats.app.data.TagRepository
 import com.scrobblestats.app.data.local.AppDatabase
 import com.scrobblestats.app.data.remote.LastFmClient
+import com.scrobblestats.app.widget.WidgetUpdater
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
@@ -26,7 +28,13 @@ class AppContainer(context: Context) {
     val settings = SettingsRepository(context)
     val database = AppDatabase.create(context)
     val lastFm = LastFmClient(okHttp)
-    val syncEngine = SyncEngine(settings, lastFm, database.scrobbleDao())
+    val errors = ErrorMessages(context)
+    val syncEngine = SyncEngine(
+        settings, lastFm, database.scrobbleDao(),
+        errorText = errors::of,
+        onSynced = { WidgetUpdater.update(context) },
+    )
+    val exporter = Exporter(database.scrobbleDao())
     val stats = StatsRepository(database.scrobbleDao(), lastFm, settings)
     val tags = TagRepository(database, lastFm)
 }
