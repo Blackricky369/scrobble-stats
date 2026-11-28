@@ -1,0 +1,305 @@
+package com.scrobblestats.app.data.remote
+
+import com.scrobblestats.app.domain.ItemKind
+import com.scrobblestats.app.domain.NowPlaying
+import com.scrobblestats.app.domain.RankedItem
+import com.scrobblestats.app.domain.UserProfile
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
+import retrofit2.HttpException
+import retrofit2.Retrofit
+import java.security.MessageDigest
+
+class LastFmException(val code: Int, message: String) : Exception(message)
+
+data class RecentTrack(
+    val uts: Long?,          // null while "now playing"
+    val artist: String,
+    val album: String,
+    val track: String,
+    val imageUrl: String?,
+    val nowPlaying: Boolean,
+)
+
+data class RecentPage(val tracks: List<RecentTrack>, val page: Int, val totalPages: Int, val total: Long)
+
+data class ChartPage(val items: List<RankedItem>, val total: Long)
+
+class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscrobbler.com/") {
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    private val api: LastFmApi = Retrofit.Builder()
+        .baseUrl(baseUrl)
+        .client(okHttp)
+        .build()
+        .create(LastFmApi::class.java)
+
+    // ---------------------------------------------------------------- low level
+
+    private suspend fun call(apiKey: String, method: String, params: Map<String, String>): JsonObject {
+        val all = buildMap {
+            putAll(params)
+            put("method", method)
+            put("api_key", apiKey)
+            put("format", "json")
+        }
+        val res = try {
+            parse(api.get(all))
+        } catch (e: HttpException) {
+            throw parseHttpError(e)
+        }
+        checkError(res)
+        return res
+    }
+
+    private suspend fun signedPost(apiKey: String, secret: String, method: String, params: Map<String, String>): JsonObject {
+        val base = buildMap {
+            putAll(params)
+            put("method", method)
+            put("api_key", apiKey)
+        }
+        val signed = base + mapOf("api_sig" to sign(base, secret), "format" to "json")
+        val res = try {
+            parse(api.post(signed))
+        } catch (e: HttpException) {
+            throw parseHttpError(e)
+        }
+        checkError(res)
+        return res
+    }
+
+    private suspend fun signedGet(apiKey: String, secret: String, method: String, params: Map<String, String>): JsonObject {
+        val base = buildMap {
+            putAll(params)
+            put("method", method)
+            put("api_key", apiKey)
+        }
+        val signed = base + mapOf("api_sig" to sign(base, secret), "format" to "json")
+        val res = try {
+            parse(api.get(signed))
+        } catch (e: HttpException) {
+            throw parseHttpError(e)
+        }
+        checkError(res)
+        return res
+    }
+
+    private fun parse(body: ResponseBody): JsonObject = body.use {
+        json.parseToJsonElement(it.string()) as? JsonObject ?: throw LastFmException(-1, "Ungültige Antwort von Last.fm")
+    }
+
+    private fun sign(params: Map<String, String>, secret: String): String {
+        val raw = params.toSortedMap().entries.joinToString("") { it.key + it.value } + secret
+        val digest = MessageDigest.getInstance("MD5").digest(raw.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun parseHttpError(e: HttpException): LastFmException {
+        val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+        val obj = body?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        val code = obj?.int("error") ?: e.code()
+        val msg = obj?.str("message") ?: "HTTP ${e.code()}"
+        return LastFmException(code, friendly(code, msg))
+    }
+
+    private fun checkError(res: JsonObject) {
+        val code = res.int("error") ?: return
+        throw LastFmException(code, friendly(code, res.str("message") ?: "Unbekannter Fehler"))
+    }
+
+    private fun friendly(code: Int, msg: String) = when (code) {
+        4 -> "Authentifizierung fehlgeschlagen: $msg"
+        6 -> "Benutzer nicht gefunden"
+        10 -> "Ungültiger API-Key"
+        13 -> "Ungültige Signatur – API-Secret prüfen"
+        14 -> "Token wurde noch nicht im Browser bestätigt"
+        26 -> "API-Key wurde gesperrt"
+        29 -> "Rate-Limit erreicht – bitte kurz warten"
+        else -> msg
+    }
+
+    // ---------------------------------------------------------------- endpoints
+
+    suspend fun userInfo(apiKey: String, user: String): UserProfile {
+        val u = call(apiKey, "user.getinfo", mapOf("user" to user)).obj("user")
+            ?: throw LastFmException(6, "Benutzer nicht gefunden")
+        return UserProfile(
+            name = u.str("name") ?: user,
+            realName = u.str("realname")?.takeIf { it.isNotBlank() },
+            imageUrl = bestImage(u["image"]),
+            country = u.str("country")?.takeIf { it.isNotBlank() && it != "None" },
+            registeredUts = u.obj("registered")?.long("unixtime") ?: 0L,
+            playcount = u.long("playcount") ?: 0L,
+            artistCount = u.long("artist_count") ?: 0L,
+            albumCount = u.long("album_count") ?: 0L,
+            trackCount = u.long("track_count") ?: 0L,
+            url = u.str("url"),
+        )
+    }
+
+    suspend fun recentTracks(
+        apiKey: String, user: String, page: Int = 1, limit: Int = 200, from: Long? = null, to: Long? = null,
+    ): RecentPage {
+        val params = buildMap {
+            put("user", user); put("limit", limit.toString()); put("page", page.toString())
+            from?.let { put("from", it.toString()) }
+            to?.let { put("to", it.toString()) }
+        }
+        val rt = call(apiKey, "user.getrecenttracks", params).obj("recenttracks")
+            ?: return RecentPage(emptyList(), page, 0, 0)
+        val attr = rt.obj("@attr")
+        val tracks = rt.list("track").mapNotNull { el ->
+            val t = el as? JsonObject ?: return@mapNotNull null
+            val np = t.obj("@attr")?.str("nowplaying") == "true"
+            RecentTrack(
+                uts = t.obj("date")?.long("uts"),
+                artist = t.obj("artist")?.let { it.str("#text") ?: it.str("name") } ?: return@mapNotNull null,
+                album = t.obj("album")?.str("#text").orEmpty(),
+                track = t.str("name") ?: return@mapNotNull null,
+                imageUrl = bestImage(t["image"]),
+                nowPlaying = np,
+            )
+        }
+        return RecentPage(
+            tracks = tracks,
+            page = attr?.int("page") ?: page,
+            totalPages = attr?.int("totalPages") ?: 0,
+            total = attr?.long("total") ?: 0,
+        )
+    }
+
+    suspend fun nowPlaying(apiKey: String, user: String): NowPlaying? =
+        recentTracks(apiKey, user, limit = 1).tracks.firstOrNull { it.nowPlaying }?.let {
+            NowPlaying(it.track, it.artist, it.album.ifBlank { null }, it.imageUrl)
+        }
+
+    /** Scrobble count in a time window (uses the `total` attribute). */
+    suspend fun scrobbleCount(apiKey: String, user: String, from: Long, to: Long): Long =
+        recentTracks(apiKey, user, limit = 1, from = from, to = to).total
+
+    suspend fun topArtists(apiKey: String, user: String, period: String, limit: Int): ChartPage {
+        val r = call(apiKey, "user.gettopartists", mapOf("user" to user, "period" to period, "limit" to "$limit"))
+            .obj("topartists") ?: return ChartPage(emptyList(), 0)
+        return ChartPage(r.list("artist").mapNotNull { it.asObj()?.toRanked(ItemKind.ARTIST) }, r.obj("@attr")?.long("total") ?: 0)
+    }
+
+    suspend fun topAlbums(apiKey: String, user: String, period: String, limit: Int): ChartPage {
+        val r = call(apiKey, "user.gettopalbums", mapOf("user" to user, "period" to period, "limit" to "$limit"))
+            .obj("topalbums") ?: return ChartPage(emptyList(), 0)
+        return ChartPage(r.list("album").mapNotNull { it.asObj()?.toRanked(ItemKind.ALBUM) }, r.obj("@attr")?.long("total") ?: 0)
+    }
+
+    suspend fun topTracks(apiKey: String, user: String, period: String, limit: Int): ChartPage {
+        val r = call(apiKey, "user.gettoptracks", mapOf("user" to user, "period" to period, "limit" to "$limit"))
+            .obj("toptracks") ?: return ChartPage(emptyList(), 0)
+        return ChartPage(r.list("track").mapNotNull { it.asObj()?.toRanked(ItemKind.TRACK) }, r.obj("@attr")?.long("total") ?: 0)
+    }
+
+    /** Weekly chart endpoints accept arbitrary from/to windows – used for 60 days and 9 months. */
+    suspend fun weeklyArtistChart(apiKey: String, user: String, from: Long, to: Long): List<RankedItem> =
+        call(apiKey, "user.getweeklyartistchart", mapOf("user" to user, "from" to "$from", "to" to "$to"))
+            .obj("weeklyartistchart")?.list("artist")?.mapNotNull { it.asObj()?.toRanked(ItemKind.ARTIST) }.orEmpty()
+
+    suspend fun weeklyAlbumChart(apiKey: String, user: String, from: Long, to: Long): List<RankedItem> =
+        call(apiKey, "user.getweeklyalbumchart", mapOf("user" to user, "from" to "$from", "to" to "$to"))
+            .obj("weeklyalbumchart")?.list("album")?.mapNotNull { it.asObj()?.toRanked(ItemKind.ALBUM) }.orEmpty()
+
+    suspend fun weeklyTrackChart(apiKey: String, user: String, from: Long, to: Long): List<RankedItem> =
+        call(apiKey, "user.getweeklytrackchart", mapOf("user" to user, "from" to "$from", "to" to "$to"))
+            .obj("weeklytrackchart")?.list("track")?.mapNotNull { it.asObj()?.toRanked(ItemKind.TRACK) }.orEmpty()
+
+    suspend fun albumImage(apiKey: String, artist: String, album: String): String? = runCatching {
+        bestImage(call(apiKey, "album.getinfo", mapOf("artist" to artist, "album" to album, "autocorrect" to "1")).obj("album")?.get("image"))
+    }.getOrNull()
+
+    /** Top tags of an artist (name + relative weight 0..100). Unknown artists yield an empty list. */
+    suspend fun artistTopTags(apiKey: String, artist: String): List<Pair<String, Int>> = try {
+        call(apiKey, "artist.gettoptags", mapOf("artist" to artist, "autocorrect" to "1"))
+            .obj("toptags")?.list("tag").orEmpty().mapNotNull { el ->
+                val t = el as? JsonObject ?: return@mapNotNull null
+                val name = t.str("name")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                name to (t.int("count") ?: 0)
+            }
+    } catch (e: LastFmException) {
+        if (e.code == 6) emptyList() else throw e
+    }
+
+    // ---------------------------------------------------------------- authentication
+
+    /** Mobile session login (needs API secret + password; password is never stored). */
+    suspend fun mobileSession(apiKey: String, secret: String, username: String, password: String): Pair<String, String> {
+        val s = signedPost(apiKey, secret, "auth.getMobileSession", mapOf("username" to username, "password" to password))
+            .obj("session") ?: throw LastFmException(4, "Keine Session erhalten")
+        return (s.str("name") ?: username) to (s.str("key") ?: throw LastFmException(4, "Kein Session-Key"))
+    }
+
+    /** Step 1 of web auth: request a token which the user authorizes in the browser. */
+    suspend fun authToken(apiKey: String, secret: String): String =
+        signedGet(apiKey, secret, "auth.getToken", emptyMap()).str("token")
+            ?: throw LastFmException(4, "Kein Token erhalten")
+
+    /** Step 2 of web auth: exchange the authorized token for a session key. */
+    suspend fun webSession(apiKey: String, secret: String, token: String): Pair<String, String> {
+        val s = signedGet(apiKey, secret, "auth.getSession", mapOf("token" to token)).obj("session")
+            ?: throw LastFmException(4, "Keine Session erhalten")
+        return (s.str("name") ?: "") to (s.str("key") ?: throw LastFmException(4, "Kein Session-Key"))
+    }
+
+    fun webAuthUrl(apiKey: String, token: String) =
+        "https://www.last.fm/api/auth/?api_key=$apiKey&token=$token&cb=scrobblestats://auth"
+
+    // ---------------------------------------------------------------- json helpers
+
+    private fun JsonObject.toRanked(kind: ItemKind): RankedItem? {
+        val name = str("name") ?: return null
+        val artist = when (val a = get("artist")) {
+            is JsonObject -> a.str("name") ?: a.str("#text")
+            is JsonPrimitive -> a.contentOrNull
+            else -> null
+        }
+        return RankedItem(
+            kind = kind,
+            name = name,
+            subtitle = if (kind == ItemKind.ARTIST) null else artist,
+            plays = long("playcount") ?: 0L,
+            imageUrl = bestImage(get("image")),
+        )
+    }
+
+    companion object {
+        private const val PLACEHOLDER = "2a96cbd8b46e442fc41c2b86b821562f"
+
+        fun bestImage(el: JsonElement?): String? {
+            val arr = el as? JsonArray ?: return null
+            val urls = arr.mapNotNull { (it as? JsonObject)?.str("#text")?.takeIf { u -> u.isNotBlank() } }
+            return urls.lastOrNull()?.takeUnless { it.contains(PLACEHOLDER) }?.replace("http://", "https://")
+        }
+
+        fun JsonElement.asObj(): JsonObject? = this as? JsonObject
+        fun JsonObject.obj(key: String): JsonObject? = get(key) as? JsonObject
+        fun JsonObject.str(key: String): String? = when (val v = get(key)) {
+            null, JsonNull -> null
+            is JsonPrimitive -> v.contentOrNull
+            is JsonObject -> v.str("#text")
+            else -> null
+        }
+        fun JsonObject.long(key: String): Long? = str(key)?.trim()?.toLongOrNull()
+            ?: (get(key) as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong()
+        fun JsonObject.int(key: String): Int? = long(key)?.toInt()
+
+        /** Last.fm returns a single object instead of an array when there is just one entry. */
+        fun JsonObject.list(key: String): List<JsonElement> = when (val v = get(key)) {
+            is JsonArray -> v
+            is JsonObject -> listOf(v)
+            else -> emptyList()
+        }
+    }
+}

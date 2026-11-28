@@ -1,0 +1,18 @@
+# Gradle / IDE
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Secrets – never commit
+release.keystore
+*.jks
+keystore.properties
+lastfm.properties
+
+# Archives
+*.zip
