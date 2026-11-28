@@ -225,6 +225,19 @@ class ScreenshotTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         v.captureRoboImage("build/screenshots/de_9_widget.png")
     }
+    @Test @Config(qualifiers = "en-w400dp-h300dp-xhdpi") fun widgetEn() {
+        Locale.setDefault(Locale.US)
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val views = WidgetUpdater.buildViews(ctx, "Now playing", "The Other Side", "Evanescence", 23, 0xFF00A8FF.toInt())
+        val parent = android.widget.FrameLayout(ctx)
+        val v = views.apply(ctx, parent)
+        v.layoutParams = android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, (110 * ctx.resources.displayMetrics.density).toInt())
+        parent.addView(v)
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        activity.setContentView(parent)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        v.captureRoboImage("build/screenshots/en_9_widget.png")
+    }
     @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages() { ensureData()
         val d30 = snapshots.getValue(Period.D30); val all = snapshots.getValue(Period.ALL)
         showcase("1", "Your Last.fm stats,\nbeautifully", "Private, offline, no Google services") {

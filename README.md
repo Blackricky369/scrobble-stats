@@ -10,13 +10,21 @@
 *[English version below](#english)*
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" width="19%" alt="Overview" />
-  <img src="docs/screenshots/analysis.png" width="19%" alt="Analysis with tag cloud" />
-  <img src="docs/screenshots/detail.png" width="19%" alt="Artist detail page" />
-  <img src="docs/screenshots/review.png" width="19%" alt="Year in review" />
-  <img src="docs/screenshots/rankings.png" width="19%" alt="Rankings" />
+  <img src="assets/zapstore/1.png" width="32%" alt="Overview with key figures" />
+  <img src="assets/zapstore/9.png" width="32%" alt="Genre profile radar chart compared with the average listener" />
+  <img src="assets/zapstore/2.png" width="32%" alt="Top artists bubble chart" />
 </p>
-<p align="center"><img src="docs/screenshots/widget.png" width="50%" alt="Home screen widget" /></p>
+<p align="center">
+  <img src="assets/zapstore/3.png" width="32%" alt="Genre tag cloud and listening rhythm" />
+  <img src="assets/zapstore/4.png" width="32%" alt="Rankings with rank changes" />
+  <img src="assets/zapstore/5.png" width="32%" alt="Artist detail page" />
+</p>
+<p align="center">
+  <img src="assets/zapstore/6.png" width="32%" alt="Year in review" />
+  <img src="assets/zapstore/7.png" width="32%" alt="Top albums cover grid" />
+  <img src="assets/zapstore/8.png" width="32%" alt="Friend profile with music compatibility" />
+</p>
+<p align="center"><img src="docs/screenshots/widget.png" width="60%" alt="Home screen widget" /></p>
 
 ## Funktionen
 
