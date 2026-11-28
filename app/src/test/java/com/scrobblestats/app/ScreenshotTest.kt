@@ -5,6 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -118,6 +123,29 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage("build/screenshots/$name.png")
     }
 
+    /** Store image: caption on top, the real app screen below in a rounded "phone" frame. */
+    private fun showcase(name: String, title: String, subtitle: String, accent: AccentScheme = AccentScheme.NEON_BLUE, content: @Composable () -> Unit) {
+        shot("../showcase/$name", Locale.US, accent) {
+            val color = if (accent == AccentScheme.NEON_BLUE) Amoled.NeonBlue else Amoled.LastFmRed
+            Column(
+                Modifier.fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to color.copy(alpha = 0.38f), 0.45f to Amoled.Background))
+                    .padding(start = 22.dp, end = 22.dp, top = 34.dp)
+            ) {
+                androidx.compose.material3.Text(title, color = androidx.compose.ui.graphics.Color.White, fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Black, lineHeight = 34.sp)
+                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.Text(subtitle, color = Amoled.TextSecondary, fontSize = 16.sp, lineHeight = 21.sp)
+                androidx.compose.foundation.layout.Spacer(Modifier.height(22.dp))
+                androidx.compose.material3.Surface(
+                    Modifier.fillMaxWidth().weight(1f),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                    color = Amoled.Background,
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, color.copy(alpha = 0.45f)),
+                ) { Box(Modifier.padding(top = 10.dp)) { content() } }
+            }
+        }
+    }
+
     private val np = NowPlaying("The Other Side", "Evanescence", "Evanescence (Deluxe Version)", null)
 
     @Test @Config(qualifiers = "+de") fun overviewDe() { ensureData()
@@ -179,6 +207,70 @@ class ScreenshotTest {
         activity.setContentView(parent)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         v.captureRoboImage("build/screenshots/de_9_widget.png")
+    }
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages() { ensureData()
+        val d30 = snapshots.getValue(Period.D30); val all = snapshots.getValue(Period.ALL)
+        showcase("1", "Your Last.fm stats,\nbeautifully", "Private, offline, no Google services") {
+            Column { PeriodChips(Period.D30, {}, onCustom = {}); OverviewScreen(creds.username, profile, np, Period.D30, null, d30, {}, {}) }
+        }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages2() { ensureData()
+        val d30 = snapshots.getValue(Period.D30)
+        showcase("2", "Your top artists\nat a glance", "Bubble size = plays · tap for details") {
+            Column {
+                PeriodChips(Period.D30, {}, onCustom = {})
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    com.scrobblestats.app.ui.components.AppCard {
+                        com.scrobblestats.app.ui.components.SectionTitle("Top artists", "Bubble size = number of plays · 30 days")
+                        com.scrobblestats.app.ui.components.BubbleChart(d30.topArtists)
+                    }
+                }
+            }
+        }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages3() { ensureData()
+        showcase("3", "Discover\nyour genres", "A tag cloud weighted by what you really play", AccentScheme.LASTFM_RED) {
+            Column { PeriodChips(Period.ALL, {}, onCustom = {}); AnalysisScreen(Period.ALL, null, snapshots[Period.ALL], TagUi(cloud = cloud), {}) }
+        }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages4() { ensureData()
+        showcase("4", "See what's\non the rise", "Rankings with movements compared to the previous period") {
+            RankingsScreen(snapshots[Period.D7]) {}
+        }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages5() { ensureData()
+        showcase("5", "Dive into\nevery artist", "History, first & last play, top tracks, Last.fm info") {
+            DetailScreen(DetailUi(DetailKey(ItemKind.ARTIST, detail!!.name, null), detail), "30 days", {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages6() { ensureData()
+        showcase("6", "Your year\nin review", "Swipe through your year and share it", AccentScheme.LASTFM_RED) {
+            ReviewScreen(ReviewUi(listOf(review!!.year), review!!.year, review), {}, {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages7() { ensureData()
+        showcase("7", "All your albums,\nall your covers", "Top albums with play counts") {
+            Column {
+                PeriodChips(Period.ALL, {}, onCustom = {})
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    com.scrobblestats.app.ui.components.AppCard {
+                        com.scrobblestats.app.ui.components.SectionTitle("Top albums", "Cover grid · All time")
+                        com.scrobblestats.app.ui.components.AlbumGrid(snapshots.getValue(Period.ALL).topAlbums, max = 18)
+                    }
+                }
+            }
+        }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages8() { ensureData()
+        val stats = runBlocking {
+            val ctx = ApplicationProvider.getApplicationContext<Context>()
+            val db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
+            val repo = StatsRepository(db.scrobbleDao(), LastFmClient(OkHttpClient()), SettingsRepository(ctx))
+            repo.load(repo.rangeFor(Period.D30), creds, profile, useLocal = false)
+        }
+        showcase("8", "Peek at your\nfriends' stats", "Any public Last.fm profile – nothing is stored", AccentScheme.LASTFM_RED) {
+            FriendScreen(FriendUi(creds.username, profile, Period.D30, mapOf(Period.D30 to stats), loading = false), {}, {})
+        }
     }
     @Test @Config(qualifiers = "+en") fun setupEn() {
         shot("en_7_setup", Locale.US) { SetupScreen(SetupState(), AccentScheme.NEON_BLUE, {}, { _, _, _, _ -> }) }

@@ -380,7 +380,8 @@ private fun <T> ChoiceRow(options: List<Pair<T, String>>, selected: T, onSelect:
             OutlinedButton(
                 { onSelect(value) }, Modifier.weight(1f).semantics { this.selected = sel }, shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(if (sel) 2.dp else 1.dp, if (sel) c else Amoled.Outline),
-            ) { Text(label, color = if (sel) c else Amoled.TextSecondary, maxLines = 1) }
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+            ) { Text(label, color = if (sel) c else Amoled.TextSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
         }
     }
 }
