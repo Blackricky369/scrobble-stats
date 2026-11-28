@@ -1,0 +1,30 @@
+# Zapstore listing – https://zapstore.dev
+repository: https://github.com/Blackricky369/scrobble-stats
+release_source: https://github.com/Blackricky369/scrobble-stats
+match: '\.apk$'
+
+name: Scrobble Stats
+summary: Deine Last.fm-Statistiken – serverlos, privat, ohne Google-Dienste
+description: |
+  **Scrobble Stats** zeigt deine Last.fm-Statistiken als native Android-App.
+  Die komplette Scrobble-Historie wird lokal gespiegelt – alle Auswertungen funktionieren offline.
+
+  - Profil mit Live-„Läuft gerade“-Banner
+  - Bubble-Chart der Top-Künstler, Hör-Verlauf, Künstler-Donut
+  - Schlagwortwolke deiner Genres aus Last.fm-Tags, gewichtet nach deinen Plays
+  - Hör-Rhythmus nach Uhrzeit und Wochentag, Top-Alben-Cover
+  - Ranglisten mit Suche und Sortierung, 8 Zeiträume von 7 Tagen bis gesamte Zeit
+  - AMOLED-Schwarz mit umschaltbarem Farbschema
+
+  Keine Google Play Services, kein Tracking, kein eigener Server – läuft auf Stock Android und GrapheneOS.
+  Benötigt einen kostenlosen Last.fm-API-Key. Keine offizielle Last.fm-App.
+license: MIT
+website: https://github.com/Blackricky369/scrobble-stats
+tags: [music, lastfm, statistics, privacy]
+
+icon: ./assets/zapstore/icon.png
+images:
+  - ./assets/zapstore/1-uebersicht.png
+  - ./assets/zapstore/2-analyse.png
+  - ./assets/zapstore/3-ranglisten.png
+  - ./assets/zapstore/4-einrichtung.png
