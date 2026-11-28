@@ -24,7 +24,8 @@ tags: [music, lastfm, statistics, privacy]
 
 icon: ./assets/zapstore/icon.png
 images:
-  - ./assets/zapstore/1-uebersicht.png
-  - ./assets/zapstore/2-analyse.png
-  - ./assets/zapstore/3-ranglisten.png
+  # Zapstore shows images in reverse order – overview listed last so it appears first
   - ./assets/zapstore/4-einrichtung.png
+  - ./assets/zapstore/3-ranglisten.png
+  - ./assets/zapstore/2-analyse.png
+  - ./assets/zapstore/1-uebersicht.png

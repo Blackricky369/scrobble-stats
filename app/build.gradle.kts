@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// Release signing key (never committed). Without it, release builds fall back to the debug key.
+// Release signing key (never committed). Without it, release builds are unsigned.
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -28,8 +28,8 @@ android {
         applicationId = "com.scrobblestats.app"
         minSdk = 33
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
     }
 
     signingConfigs {
@@ -48,7 +48,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName(if (keystoreProps.isNotEmpty()) "release" else "debug")
+            // Unsigned without keystore.properties (F-Droid signs its own builds)
+            signingConfig = if (keystoreProps.isNotEmpty()) signingConfigs.getByName("release") else null
         }
         debug {
             applicationIdSuffix = ".debug"

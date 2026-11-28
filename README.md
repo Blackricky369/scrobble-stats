@@ -57,7 +57,7 @@ echo "sdk.dir=/pfad/zum/android-sdk" > local.properties
 ./gradlew assembleRelease
 ```
 
-Die APK liegt danach unter `app/build/outputs/apk/release/`. Ohne eigene `keystore.properties` wird sie mit dem Debug-Schlüssel signiert.
+Die APK liegt danach unter `app/build/outputs/apk/release/`. Ohne eigene `keystore.properties` wird sie unsigniert gebaut (zum Installieren selbst signieren, z. B. mit `apksigner`).
 
 **Tests:** `./gradlew testDebugUnitTest`. Die Live-Tests gegen die Last.fm-API (Sync, Statistiken, Screenshots) laufen nur, wenn eine Datei `lastfm.properties` mit `user=…` und `apiKey=…` im Projektordner liegt (wird nicht eingecheckt) oder die Umgebungsvariablen `LASTFM_USER` / `LASTFM_API_KEY` gesetzt sind.
 

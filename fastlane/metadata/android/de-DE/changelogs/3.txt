@@ -1,0 +1,2 @@
+• Vorbereitung für F-Droid: Store-Texte, freie Build-Konfiguration
+• Keine funktionalen Änderungen gegenüber 1.1.0

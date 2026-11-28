@@ -1,0 +1,2 @@
+• New: tag cloud of your genres
+• First public release
