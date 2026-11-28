@@ -106,6 +106,22 @@ The app is available in English and German.
 
 **Build:** see *Selbst bauen* above – `./gradlew assembleRelease`.
 
+## Support the project
+
+Scrobble Stats is free, open source and has no ads or tracking. If you enjoy the app and want to support its development, you can send a tip:
+
+**Bitcoin (on-chain)**
+```
+bc1pcz0aeza368r6cjfj28nyee83ueds93xk5lw5u56msf9x40657pmqnjq2y7
+```
+
+**Lightning**
+```
+magentagecko25@primal.net
+```
+
+Thank you! ⚡
+
 ## Lizenz / License
 
 [MIT](LICENSE). Daten von Last.fm – dies ist keine offizielle Last.fm-App und steht in keiner Verbindung zu Last.fm Ltd.
