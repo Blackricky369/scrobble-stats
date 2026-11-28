@@ -73,6 +73,9 @@ class ScreenshotTest {
         private var detail: ItemDetail? = null
         private var review: YearReview? = null
         private val covers = HashMap<String, android.graphics.Bitmap>()
+        private var genreUi: com.scrobblestats.app.domain.GenreUi? = null
+        private var compat: com.scrobblestats.app.domain.Compatibility? = null
+        private var streaks: com.scrobblestats.app.domain.Streaks? = null
     }
 
     private val creds get() = TestCreds.require()
@@ -91,6 +94,19 @@ class ScreenshotTest {
         cloud = TagRepository(db, client).cloud(creds.apiKey, all.topArtists)
         val top = all.topArtists.first()
         detail = repo.detail(ItemKind.ARTIST, top.name, null, repo.rangeFor(Period.D30), creds.apiKey, creds.username, "en")
+        val tagRepo = TagRepository(db, client)
+        val mine = tagRepo.genreProfile(creds.apiKey, all.topArtists.map { it.name to it.plays })
+        val world = tagRepo.averageProfile(creds.apiKey, null)
+        genreUi = com.scrobblestats.app.domain.GenreUi(mine, world, com.scrobblestats.app.domain.AverageScope.WORLD, profile?.country)
+        println("genre mine=${mine.shares.mapValues { "%.3f".format(it.value) }} world=${world.shares.mapValues { "%.3f".format(it.value) }} used=${mine.artistsUsed}/${world.artistsUsed}")
+        val bigUser = System.getProperty("lastfm.bigUser")
+        if (!bigUser.isNullOrBlank()) {
+            val theirs = client.topArtists(creds.apiKey, bigUser, "overall", 200).items
+            compat = StatsRepository.compatibility(all.topArtists, theirs, mine, tagRepo.genreProfile(creds.apiKey, theirs.map { it.name to it.plays }))
+            println("compat with $bigUser: ${compat!!.score} genre=${compat!!.genreMatch} artist=${compat!!.artistMatch} shared=${compat!!.sharedArtists}")
+        }
+        streaks = repo.streaks()
+        println("streaks: $streaks")
         val r = repo.yearReview(LocalDate.now().year)
         review = r.copy(topArtists = r.topArtists.take(5), topGenres = cloud!!.words.take(5).map { it.label })
         // Download cover art up front: Coil can't fetch over the network inside the frozen test clock.
@@ -120,13 +136,14 @@ class ScreenshotTest {
             ScrobbleTheme(accent) { Box(Modifier.fillMaxSize().background(Amoled.Background)) { content() } }
         }
         compose.mainClock.advanceTimeBy(3_000)
-        compose.onRoot().captureRoboImage("build/screenshots/$name.png")
+        val file = java.io.File("build/screenshots/$name.png").canonicalFile.also { it.parentFile?.mkdirs() }
+        compose.onRoot().captureRoboImage(file.path)
     }
 
     /** Store image: caption on top, the real app screen below in a rounded "phone" frame. */
     private fun showcase(name: String, title: String, subtitle: String, accent: AccentScheme = AccentScheme.NEON_BLUE, content: @Composable () -> Unit) {
         shot("../showcase/$name", Locale.US, accent) {
-            val color = if (accent == AccentScheme.NEON_BLUE) Amoled.NeonBlue else Amoled.LastFmRed
+            val color = androidx.compose.ui.graphics.Color(accent.argb)
             Column(
                 Modifier.fillMaxSize()
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to color.copy(alpha = 0.38f), 0.45f to Amoled.Background))
@@ -149,16 +166,16 @@ class ScreenshotTest {
     private val np = NowPlaying("The Other Side", "Evanescence", "Evanescence (Deluxe Version)", null)
 
     @Test @Config(qualifiers = "+de") fun overviewDe() { ensureData()
-        shot("de_1_overview", Locale.GERMANY) { Column { PeriodChips(Period.D30, {}, onCustom = {}); OverviewScreen(creds.username, profile, np, Period.D30, null, snapshots[Period.D30], {}, {}) } }
+        shot("de_1_overview", Locale.GERMANY) { Column { PeriodChips(Period.D30, {}, onCustom = {}); OverviewScreen(creds.username, profile, np, Period.D30, null, snapshots[Period.D30], {}, {}, streaks = streaks) } }
     }
     @Test @Config(qualifiers = "+en") fun overviewEn() { ensureData()
-        shot("en_1_overview", Locale.US) { Column { PeriodChips(Period.D30, {}, onCustom = {}); OverviewScreen(creds.username, profile, np, Period.D30, null, snapshots[Period.D30], {}, {}) } }
+        shot("en_1_overview", Locale.US) { Column { PeriodChips(Period.D30, {}, onCustom = {}); OverviewScreen(creds.username, profile, np, Period.D30, null, snapshots[Period.D30], {}, {}, streaks = streaks) } }
     }
     @Test @Config(qualifiers = "+de") fun analysisDe() { ensureData()
-        shot("de_2_analysis", Locale.GERMANY, AccentScheme.LASTFM_RED) { Column { PeriodChips(Period.ALL, {}, onCustom = {}); AnalysisScreen(Period.ALL, null, snapshots[Period.ALL], TagUi(cloud = cloud), {}) } }
+        shot("de_2_analysis", Locale.GERMANY, AccentScheme.LASTFM_RED) { Column { PeriodChips(Period.ALL, {}, onCustom = {}); AnalysisScreen(Period.ALL, null, snapshots[Period.ALL], TagUi(cloud = cloud), {}, genreUi) } }
     }
     @Test @Config(qualifiers = "+en") fun analysisEn() { ensureData()
-        shot("en_2_analysis", Locale.US, AccentScheme.LASTFM_RED) { Column { PeriodChips(Period.ALL, {}, onCustom = {}); AnalysisScreen(Period.ALL, null, snapshots[Period.ALL], TagUi(cloud = cloud), {}) } }
+        shot("en_2_analysis", Locale.US, AccentScheme.LASTFM_RED) { Column { PeriodChips(Period.ALL, {}, onCustom = {}); AnalysisScreen(Period.ALL, null, snapshots[Period.ALL], TagUi(cloud = cloud), {}, genreUi) } }
     }
     @Test @Config(qualifiers = "+de") fun rankingsDe() { ensureData()
         shot("de_3_rankings", Locale.GERMANY) { RankingsScreen(snapshots[Period.D7]) {} }
@@ -185,7 +202,7 @@ class ScreenshotTest {
                 {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {})
         }
     }
-    @Test @Config(qualifiers = "en-w400dp-h1000dp-xhdpi") fun friendEn() { ensureData()
+    @Test @Config(qualifiers = "en-w400dp-h2000dp-xhdpi") fun friendEn() { ensureData()
         val stats = runBlocking {
             val ctx = ApplicationProvider.getApplicationContext<Context>()
             val db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
@@ -193,7 +210,7 @@ class ScreenshotTest {
             repo.load(repo.rangeFor(Period.D30), creds, profile, useLocal = false)
         }
         assert(stats.hourly.sum() == 0 && !stats.rhythmFromLocal)
-        shot("en_8_friend", Locale.US) { FriendScreen(FriendUi(creds.username, profile, Period.D30, mapOf(Period.D30 to stats), loading = false), {}, {}) }
+        shot("en_8_friend", Locale.US) { FriendScreen(FriendUi(creds.username, compat, false, profile, Period.D30, mapOf(Period.D30 to stats), loading = false), {}, {}) }
     }
     @Test @Config(qualifiers = "de-w400dp-h300dp-xhdpi") fun widgetDe() {
         Locale.setDefault(Locale.GERMANY)
@@ -269,13 +286,20 @@ class ScreenshotTest {
             repo.load(repo.rangeFor(Period.D30), creds, profile, useLocal = false)
         }
         showcase("8", "Peek at your\nfriends' stats", "Any public Last.fm profile – nothing is stored", AccentScheme.LASTFM_RED) {
-            FriendScreen(FriendUi(creds.username, profile, Period.D30, mapOf(Period.D30 to stats), loading = false), {}, {})
+            FriendScreen(FriendUi(creds.username, compat, false, profile, Period.D30, mapOf(Period.D30 to stats), loading = false), {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages9() { ensureData()
+        showcase("9", "How do you compare\nto everyone else?", "Your genre profile vs. the average listener", AccentScheme.VIOLET) {
+            Column(Modifier.padding(horizontal = 6.dp)) {
+                com.scrobblestats.app.ui.components.GenreCard(genreUi, "All time") {}
+            }
         }
     }
     @Test @Config(qualifiers = "+en") fun setupEn() {
-        shot("en_7_setup", Locale.US) { SetupScreen(SetupState(), AccentScheme.NEON_BLUE, {}, { _, _, _, _ -> }) }
+        shot("en_7_setup", Locale.US) { SetupScreen(SetupState()) { _, _, _, _ -> } }
     }
     @Test @Config(qualifiers = "+de") fun setupDe() {
-        shot("de_7_setup", Locale.GERMANY) { SetupScreen(SetupState(), AccentScheme.NEON_BLUE, {}, { _, _, _, _ -> }) }
+        shot("de_7_setup", Locale.GERMANY) { SetupScreen(SetupState()) { _, _, _, _ -> } }
     }
 }

@@ -25,15 +25,18 @@
 - **Bubble-Chart** der Top-Künstler (eigenes Circle-Packing, antippbar)
 - **Hör-Verlauf** als Flächendiagramm, **Donut** der Künstler-Verteilung
 - **Schlagwortwolke** deiner Genres aus Last.fm-Tags, gewichtet nach deinen Plays
+- **Genre-Profil als Netzdiagramm**: deine Genres im Vergleich zum Durchschnitt (weltweit oder dein Land), mit Prozentangaben
+- **Serien & Meilensteine**: aktuelle und längste Hör-Serie, dein 1., 100., 1.000. Scrobble …
 - **Hör-Rhythmus** nach Uhrzeit und Wochentag, **Top-Alben** als Cover-Raster
 - **Ranglisten** mit Suche, Sortierung und Rangänderungen (▲3 / ▼2 / NEU)
 - **Detailseiten** für Künstler, Alben und Songs: Verlauf, erstes/letztes Hören, Top-Songs, Infos von Last.fm
 - **Jahresrückblick** zum Durchwischen und als Bild teilen
 - Zeiträume 7 / 30 / 60 Tage, 3 / 6 / 9 / 12 Monate, gesamte Zeit **und eigener Zeitraum**
-- **Homescreen-Widget**, **Export** der kompletten Historie als CSV/JSON
-- **Andere öffentliche Profile** ansehen
+- **Homescreen-Widget** (aktualisiert sich selbst, optionaler Live-Modus), **Export** der kompletten Historie als CSV/JSON
+- **Schneller Sync**: auch 200.000 Scrobbles in wenigen Minuten, fortsetzbar
+- **Andere öffentliche Profile** ansehen, inklusive **Musik-Kompatibilität**
 - **Deutsch & Englisch** (folgt der Systemsprache, umschaltbar), **Screenreader-Unterstützung**
-- AMOLED-Schwarz, umschaltbares Farbschema (Neon-Blau / Rot), Pull-to-Refresh
+- AMOLED-Schwarz mit 8 Akzentfarben, Pull-to-Refresh
 
 ## Datenschutz
 
@@ -41,6 +44,7 @@
 - **Kein eigener Server**: Die App spricht nur per HTTPS mit der offiziellen Last.fm-API
 - Die komplette Scrobble-Historie wird lokal in einer Room-Datenbank gespiegelt – alle Auswertungen funktionieren offline
 - API-Key, API-Secret und Session-Key werden mit AES-256-GCM im Android-Keystore verschlüsselt
+- Der optionale Live-Modus liest nur Titel und Interpret des gerade laufenden Songs (Medien-Sitzung), niemals Benachrichtigungen
 
 ## Installation
 
@@ -95,10 +99,10 @@ chart works offline. Works on stock Android 13+ and GrapheneOS.
 
 **Features:** live "now playing" banner · key figures compared with the previous period ·
 bubble chart of top artists · listening timeline · artist share donut · personal **tag cloud** ·
-listening rhythm by hour and weekday · top album cover grid · rankings with rank changes ·
+**genre radar vs. the average listener** · listening rhythm by hour and weekday · top album cover grid · rankings with rank changes ·
 **detail pages** for artists, albums and tracks · **year in review** to share · custom date ranges ·
-home screen **widget** · **export** as CSV/JSON · view other public profiles · English & German ·
-screen reader support · AMOLED black theme with switchable accent.
+home screen **widget** with live mode · **export** as CSV/JSON · other public profiles with **music compatibility** · streaks & milestones · fast parallel sync · English & German ·
+screen reader support · AMOLED black theme with 8 accent colours.
 
 **Install:** get it on [Zapstore](https://zapstore.dev/apps/com.scrobblestats.app), via Obtainium, or grab the APK from [Releases](../../releases/latest); then create a free API key at
 <https://www.last.fm/api/account/create> and enter it together with your username.

@@ -80,6 +80,8 @@ fun OverviewScreen(
     onOpenReview: (() -> Unit)?,
     showTimeline: Boolean = true,
     showSourceNote: Boolean = true,
+    streaks: com.scrobblestats.app.domain.Streaks? = null,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     val label = periodLabel(period, custom)
     ScrollPage {
@@ -87,7 +89,9 @@ fun OverviewScreen(
         NowPlayingBanner(nowPlaying)
         KpiGrid(stats?.kpis, period)
         if (showSourceNote) SourceNote(stats)
+        extra?.invoke()
         if (onOpenReview != null) ReviewBanner(onOpenReview)
+        streaks?.let { com.scrobblestats.app.ui.components.StreakCard(it) }
         AppCard {
             SectionTitle(stringResource(R.string.section_top_artists), stringResource(R.string.section_top_artists_sub, label))
             BubbleChart(stats?.topArtists.orEmpty(), onOpen = onOpenItem)
@@ -114,6 +118,8 @@ fun AnalysisScreen(
     stats: StatsSnapshot?,
     tags: TagUi?,
     onOpenItem: ((RankedItem) -> Unit)?,
+    genre: com.scrobblestats.app.domain.GenreUi? = null,
+    onGenreScope: (com.scrobblestats.app.domain.AverageScope) -> Unit = {},
 ) {
     val label = periodLabel(period, custom)
     val weekdayShort = stringArrayResource(R.array.weekdays_short)
@@ -125,6 +131,7 @@ fun AnalysisScreen(
             SectionTitle(stringResource(R.string.section_tag_cloud), stringResource(R.string.section_tag_cloud_sub, label))
             TagCloudContent(tags)
         }
+        com.scrobblestats.app.ui.components.GenreCard(genre, label, onGenreScope)
         AppCard {
             SectionTitle(stringResource(R.string.section_hours), stringResource(R.string.section_hours_sub) + note)
             RhythmBars(

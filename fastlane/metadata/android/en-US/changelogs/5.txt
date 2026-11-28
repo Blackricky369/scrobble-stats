@@ -1,0 +1,6 @@
+• Genre profile: radar chart of your genres vs. the average listener (worldwide or your country)
+• Music compatibility with friends
+• Streaks & milestones
+• Up to 5× faster first sync, resumable
+• Widget refreshes itself, optional live mode
+• 8 colour schemes in the settings

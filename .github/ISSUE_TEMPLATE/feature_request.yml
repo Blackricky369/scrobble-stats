@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an idea or a new statistic
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What would you like Scrobble Stats to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it useful?
+      description: Which question about your listening would it answer?
+  - type: textarea
+    id: mockup
+    attributes:
+      label: Example or sketch
+      description: Optional – a screenshot of something similar helps a lot.

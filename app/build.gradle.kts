@@ -28,8 +28,8 @@ android {
         applicationId = "com.scrobblestats.app"
         minSdk = 33
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.3.0"
     }
 
     signingConfigs {
@@ -79,6 +79,7 @@ android {
             it.maxHeapSize = "3g"
             (lastFmTestProps.getProperty("user") ?: System.getenv("LASTFM_USER"))?.let { v -> it.systemProperty("lastfm.user", v) }
             (lastFmTestProps.getProperty("apiKey") ?: System.getenv("LASTFM_API_KEY"))?.let { v -> it.systemProperty("lastfm.apiKey", v) }
+            lastFmTestProps.getProperty("bigUser")?.let { v -> it.systemProperty("lastfm.bigUser", v) }
         }
     }
 

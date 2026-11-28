@@ -68,4 +68,13 @@
             android:textColor="#9A9AA8"
             android:textSize="11sp" />
     </LinearLayout>
+
+    <ImageView
+        android:id="@+id/widget_refresh"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="6dp"
+        android:contentDescription="@string/widget_refresh"
+        android:padding="8dp"
+        android:src="@drawable/ic_refresh" />
 </LinearLayout>

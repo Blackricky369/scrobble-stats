@@ -53,6 +53,17 @@
                 android:resource="@xml/widget_info" />
         </receiver>
 
+        <!-- Optional live mode: watches media sessions (track title/artist) – never reads notifications -->
+        <service
+            android:name=".widget.MediaWatcherService"
+            android:exported="false"
+            android:label="@string/live_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- Sharing the year-in-review image without storage permission -->
         <provider
             android:name="androidx.core.content.FileProvider"

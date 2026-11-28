@@ -27,6 +27,20 @@ import java.time.ZoneId
 class ScrobbleWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         WidgetUpdater.enqueue(context)
+        WidgetUpdater.schedule(context)
+    }
+
+    override fun onEnabled(context: Context) { WidgetUpdater.schedule(context) }
+
+    override fun onDisabled(context: Context) { WidgetUpdater.unschedule(context) }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_REFRESH) WidgetUpdater.enqueue(context)
+    }
+
+    companion object {
+        const val ACTION_REFRESH = "com.scrobblestats.app.widget.REFRESH"
     }
 }
 
@@ -38,6 +52,20 @@ class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 }
 
 object WidgetUpdater {
+    private const val PERIODIC = "widget-refresh"
+
+    /** Refresh every 15 minutes (Android's minimum for periodic work) while a widget exists. */
+    fun schedule(context: Context) {
+        val request = androidx.work.PeriodicWorkRequestBuilder<WidgetWorker>(15, java.util.concurrent.TimeUnit.MINUTES)
+            .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, androidx.work.ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    fun unschedule(context: Context) = WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
+
+    fun hasWidgets(context: Context) = ids(context).isNotEmpty()
+
     /** Pure view construction – also used by the screenshot test. */
     fun buildViews(context: Context, label: String, title: String, subtitle: String, todayCount: Long, accent: Int): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_scrobbles)
@@ -56,6 +84,11 @@ object WidgetUpdater {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         views.setOnClickPendingIntent(R.id.widget_root, open)
+        val refresh = PendingIntent.getBroadcast(
+            context, 1, Intent(context, ScrobbleWidget::class.java).setAction(ScrobbleWidget.ACTION_REFRESH),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        views.setOnClickPendingIntent(R.id.widget_refresh, refresh)
         return views
     }
 
@@ -80,12 +113,18 @@ object WidgetUpdater {
         val creds = container.settings.currentCredentials()
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone).atStartOfDay(zone).toEpochSecond()
-        val todayCount = dao.countBetween(today, System.currentTimeMillis() / 1000 + 1)
-        val np = nowPlaying ?: if (fetch && creds != null) {
-            withTimeoutOrNull(8_000) { runCatching { container.lastFm.nowPlaying(creds.apiKey, creds.username) }.getOrNull() }
+        val localToday = dao.countBetween(today, System.currentTimeMillis() / 1000 + 1)
+        val live = LiveMedia.current.value
+        // One request gives both: today's scrobble count (total) and a "now playing" track.
+        val page = if (fetch && creds != null) withTimeoutOrNull(8_000) {
+            runCatching { container.lastFm.recentTracks(creds.apiKey, creds.username, limit = 1, from = today) }.getOrNull()
         } else null
+        val todayCount = maxOf(localToday, page?.total ?: 0L)
+        val np = live ?: nowPlaying ?: page?.tracks?.firstOrNull { it.nowPlaying }?.let {
+            NowPlaying(it.track, it.artist, it.album.ifBlank { null }, it.imageUrl)
+        }
         val latest = dao.latest()
-        val accent = if (container.settings.accent.first() == AccentScheme.LASTFM_RED) 0xFFFF2A4B.toInt() else 0xFF00A8FF.toInt()
+        val accent = container.settings.accent.first().argb.toInt()
 
         val (label, title, subtitle) = when {
             creds == null -> Triple(context.getString(R.string.app_name), context.getString(R.string.widget_not_logged_in), "")

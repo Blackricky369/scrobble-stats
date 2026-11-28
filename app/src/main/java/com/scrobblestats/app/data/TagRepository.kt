@@ -5,6 +5,8 @@ import com.scrobblestats.app.data.local.AppDatabase
 import com.scrobblestats.app.data.local.ArtistTagEntity
 import com.scrobblestats.app.data.local.TagFetchEntity
 import com.scrobblestats.app.data.remote.LastFmClient
+import com.scrobblestats.app.domain.Genre
+import com.scrobblestats.app.domain.GenreProfile
 import com.scrobblestats.app.domain.RankedItem
 import com.scrobblestats.app.domain.TagCloud
 import com.scrobblestats.app.domain.TagWord
@@ -33,40 +35,63 @@ class TagRepository(private val db: AppDatabase, private val client: LastFmClien
         val targets = artists.filter { it.plays > 0 }.take(MAX_ARTISTS)
         if (targets.isEmpty()) return@coroutineScope TagCloud(emptyList(), 0, 0)
         val names = targets.map { it.name }
-        val now = System.currentTimeMillis()
-        val fresh = dao.freshArtists(names, now - MAX_AGE_MS).toSet()
-        val missing = names.filterNot { it in fresh }
-
-        if (missing.isNotEmpty()) {
-            val done = AtomicInteger(0)
-            onProgress(0, missing.size)
-            val gate = Semaphore(4) // stays well below Last.fm's rate limit
-            missing.map { artist ->
-                async {
-                    gate.withPermit {
-                        try {
-                            val tags = client.artistTopTags(apiKey, artist)
-                            db.withTransaction {
-                                dao.deleteTags(artist)
-                                dao.insertTags(tags.distinctBy { it.first }.map { ArtistTagEntity(artist, it.first, it.second) })
-                                dao.insertFetch(TagFetchEntity(artist, System.currentTimeMillis()))
-                            }
-                        } catch (c: CancellationException) {
-                            throw c
-                        } catch (_: Exception) {
-                            // offline / rate limited: retried on the next load
-                        }
-                        onProgress(done.incrementAndGet(), missing.size)
-                        delay(120)
-                    }
-                }
-            }.awaitAll()
-        }
-
+        ensureTags(apiKey, names, onProgress)
         val tagsByArtist = dao.tagsFor(names).groupBy { it.artist }
         val playsByArtist = targets.associate { it.name to it.plays }
         val artistKeys = artists.map { normalize(it.name) }.toSet()
         compute(tagsByArtist, playsByArtist, artistKeys, targets.size)
+    }
+
+    /** Makes sure tags of all [names] are cached (fetches missing or outdated ones, 4 at a time). */
+    suspend fun ensureTags(apiKey: String, names: List<String>, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }) = coroutineScope {
+        val now = System.currentTimeMillis()
+        val fresh = names.chunked(500).flatMap { dao.freshArtists(it, now - MAX_AGE_MS) }.toSet()
+        val missing = names.distinct().filterNot { it in fresh }
+        if (missing.isEmpty()) return@coroutineScope
+        val done = AtomicInteger(0)
+        onProgress(0, missing.size)
+        val gate = Semaphore(4) // stays well below Last.fm's rate limit
+        missing.map { artist ->
+            async {
+                gate.withPermit {
+                    try {
+                        val tags = client.artistTopTags(apiKey, artist)
+                        db.withTransaction {
+                            dao.deleteTags(artist)
+                            dao.insertTags(tags.distinctBy { it.first }.map { ArtistTagEntity(artist, it.first, it.second) })
+                            dao.insertFetch(TagFetchEntity(artist, System.currentTimeMillis()))
+                        }
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (_: Exception) {
+                        // offline / rate limited: retried on the next load
+                    }
+                    onProgress(done.incrementAndGet(), missing.size)
+                    delay(120)
+                }
+            }
+        }.awaitAll()
+    }
+
+    /** Genre profile of a set of artists weighted by [weights] (plays or listeners). */
+    suspend fun genreProfile(apiKey: String, weights: List<Pair<String, Long>>, onProgress: (Int, Int) -> Unit = { _, _ -> }): GenreProfile {
+        val top = weights.filter { it.second > 0 }.take(MAX_ARTISTS_PROFILE)
+        val names = top.map { it.first }
+        ensureTags(apiKey, names, onProgress)
+        val tags = names.chunked(500).flatMap { dao.tagsFor(it) }.groupBy { it.artist }
+        return profile(tags, top.toMap())
+    }
+
+    private val averageCache = HashMap<String, Pair<Long, GenreProfile>>()
+
+    /** "Average listener": the most listened artists worldwide or in [country], weighted by listeners. Cached 7 days in memory. */
+    suspend fun averageProfile(apiKey: String, country: String?, onProgress: (Int, Int) -> Unit = { _, _ -> }): GenreProfile {
+        val key = country?.lowercase() ?: "world"
+        averageCache[key]?.let { (at, p) -> if (System.currentTimeMillis() - at < 7L * 24 * 3600 * 1000) return p }
+        val artists = client.chartTopArtists(apiKey, country, AVERAGE_ARTISTS)
+        val p = genreProfile(apiKey, artists, onProgress)
+        averageCache[key] = System.currentTimeMillis() to p
+        return p
     }
 
     suspend fun clear() {
@@ -75,6 +100,8 @@ class TagRepository(private val db: AppDatabase, private val client: LastFmClien
 
     companion object {
         private const val MAX_ARTISTS = 50
+        private const val MAX_ARTISTS_PROFILE = 100
+        private const val AVERAGE_ARTISTS = 100
         private const val MAX_WORDS = 60
         private const val TAGS_PER_ARTIST = 12
         private const val MIN_TAG_WEIGHT = 10
@@ -93,6 +120,45 @@ class TagRepository(private val db: AppDatabase, private val client: LastFmClien
             tag.lowercase()
                 .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
                 .replace('-', ' ').replace('_', ' ').replace(Regex("\\s+"), " ").trim()
+
+        /** Maps a normalized tag onto one of the broad genres (first match wins), or null. */
+        fun genreOf(tagKey: String): Genre? {
+            fun has(vararg words: String) = words.any { tagKey.contains(it) }
+            return when {
+                has("metal", "metalcore", "deathcore", "djent", "grindcore") -> Genre.METAL
+                has("hip hop", "hiphop", "rap", "trap", "grime", "drill") -> Genre.HIPHOP
+                has("rnb", "r&b", "r and b", "soul", "funk") -> Genre.RNB
+                has("jazz", "blues", "classical", "orchestral", "baroque", "opera") -> Genre.JAZZ
+                has("rock", "grunge", "punk", "emo", "hardcore") -> Genre.ROCK
+                has("pop", "schlager") -> Genre.POP
+                has("electronic", "electro", "edm", "house", "techno", "trance", "dubstep", "drum and bass", "dnb",
+                    "ambient", "synthwave", "idm", "dance", "hardstyle") -> Genre.ELECTRONIC
+                has("indie", "alternative", "shoegaze", "lo fi", "dream pop") -> Genre.INDIE
+                else -> null
+            }
+        }
+
+        /**
+         * Pure – unit tested. Each artist splits its weight across its genres in proportion to its
+         * (strongest per genre) tag weights; the result is normalized to shares summing to 1.
+         */
+        fun profile(tagsByArtist: Map<String, List<ArtistTagEntity>>, weights: Map<String, Long>): GenreProfile {
+            val sums = HashMap<Genre, Double>()
+            var used = 0
+            for ((artist, w) in weights) {
+                val perGenre = HashMap<Genre, Double>()
+                tagsByArtist[artist].orEmpty()
+                    .filter { it.weight >= MIN_TAG_WEIGHT }
+                    .sortedByDescending { it.weight }.take(TAGS_PER_ARTIST)
+                    .forEach { t -> genreOf(normalize(t.tag))?.let { g -> perGenre[g] = maxOf(perGenre[g] ?: 0.0, t.weight.toDouble()) } }
+                val total = perGenre.values.sum()
+                if (total <= 0) continue
+                used++
+                perGenre.forEach { (g, v) -> sums.merge(g, w * v / total, Double::plus) }
+            }
+            val all = sums.values.sum()
+            return GenreProfile(if (all > 0) sums.mapValues { it.value / all } else emptyMap(), used)
+        }
 
         /** Pure aggregation – unit tested. */
         fun compute(

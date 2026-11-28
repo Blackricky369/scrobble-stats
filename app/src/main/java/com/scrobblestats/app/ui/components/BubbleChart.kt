@@ -105,6 +105,8 @@ fun BubbleChart(items: List<RankedItem>, modifier: Modifier = Modifier, maxBubbl
     val appear = remember(data) { Animatable(0f) }
     LaunchedEffect(data) { appear.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
     val measurer = rememberTextMeasurer()
+    // dark halo keeps the white labels readable on light accents (gold, cyan, emerald)
+    val labelShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), blurRadius = 6f)
     val aspect = 1.15f
     val circles = remember(data) {
         if (data.isEmpty()) emptyList()
@@ -164,13 +166,13 @@ fun BubbleChart(items: List<RankedItem>, modifier: Modifier = Modifier, maxBubbl
                     val w = (r * 1.6f).toInt().coerceAtLeast(1)
                     val name = measurer.measure(
                         item.name,
-                        TextStyle(color = Color.White, fontSize = (fs / density / fontScale).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+                        TextStyle(color = Color.White, fontSize = (fs / density / fontScale).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, shadow = labelShadow),
                         maxLines = if (r > 40.dp.toPx()) 2 else 1, overflow = TextOverflow.Ellipsis,
                         constraints = Constraints(maxWidth = w),
                     )
                     val plays = measurer.measure(
                         item.plays.fmt(),
-                        TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = (fs * 0.8f / density / fontScale).sp, textAlign = TextAlign.Center),
+                        TextStyle(color = Color.White.copy(alpha = 0.9f), fontSize = (fs * 0.8f / density / fontScale).sp, textAlign = TextAlign.Center, shadow = labelShadow),
                         constraints = Constraints(maxWidth = w),
                     )
                     val totalH = name.size.height + plays.size.height

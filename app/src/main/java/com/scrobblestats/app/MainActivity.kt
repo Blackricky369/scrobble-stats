@@ -94,7 +94,6 @@ import com.scrobblestats.app.ui.components.Equalizer
 import com.scrobblestats.app.ui.components.PeriodChips
 import com.scrobblestats.app.ui.components.fmt
 import com.scrobblestats.app.ui.components.periodLabel
-import com.scrobblestats.app.ui.screens.AccentToggle
 import com.scrobblestats.app.ui.screens.AnalysisScreen
 import com.scrobblestats.app.ui.screens.DetailScreen
 import com.scrobblestats.app.ui.screens.FriendScreen
@@ -162,7 +161,7 @@ private fun Root(vm: MainViewModel) {
         }
         AuthState.LoggedOut -> {
             val setup by vm.setup.collectAsStateWithLifecycle()
-            SetupScreen(setup, accent, vm::toggleAccent, vm::login)
+            SetupScreen(setup, vm::login)
         }
         is AuthState.LoggedIn -> {
             NotificationPermissionOnce()
@@ -237,13 +236,17 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
     val period by vm.period.collectAsStateWithLifecycle()
     val custom by vm.custom.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
-    val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
+    val apiNowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
+    val liveNowPlaying by com.scrobblestats.app.widget.LiveMedia.current.collectAsStateWithLifecycle()
+    val nowPlaying = liveNowPlaying ?: apiNowPlaying
     val statsMap by vm.stats.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
     val tagsMap by vm.tags.collectAsStateWithLifecycle()
+    val genreMap by vm.genre.collectAsStateWithLifecycle()
+    val streaks by vm.streaks.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showRangePicker by rememberSaveable { mutableStateOf(false) }
     var showFriendDialog by rememberSaveable { mutableStateOf(false) }
@@ -278,8 +281,7 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
                         IconButton(onClick = { showFriendDialog = true }) {
                             Icon(Icons.Filled.Person, stringResource(R.string.friend_open), tint = Amoled.TextSecondary)
                         }
-                        AccentToggle(accent, vm::toggleAccent)
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(4.dp))
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Amoled.Background, titleContentColor = Amoled.TextPrimary),
                 )
@@ -329,8 +331,8 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
             } else {
                 AnimatedContent(current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
                     when (t) {
-                        Tab.OVERVIEW -> OverviewScreen(username, profile, nowPlaying, period, custom, stats, onOpenItem, onOpenReview)
-                        Tab.ANALYSIS -> AnalysisScreen(period, custom, stats, tagsMap[period], onOpenItem)
+                        Tab.OVERVIEW -> OverviewScreen(username, profile, nowPlaying, period, custom, stats, onOpenItem, onOpenReview, streaks = streaks)
+                        Tab.ANALYSIS -> AnalysisScreen(period, custom, stats, tagsMap[period], onOpenItem, genreMap[period], vm::setGenreScope)
                         Tab.RANKINGS -> RankingsScreen(stats, onOpenItem)
                         Tab.SETTINGS -> {
                             val autoSync by vm.autoSync.collectAsStateWithLifecycle()

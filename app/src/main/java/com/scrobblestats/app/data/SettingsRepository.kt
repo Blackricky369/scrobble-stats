@@ -31,6 +31,7 @@ class SettingsRepository(private val context: Context) {
         val FULL = booleanPreferencesKey("sync_full_history")
         val LAST_SYNC = longPreferencesKey("sync_last_ms")
         val AUTO_SYNC = booleanPreferencesKey("auto_sync")
+        val BACKFILL_PLAN = stringPreferencesKey("sync_backfill_plan")
     }
 
     private val data: Flow<Preferences> = context.dataStore.data
@@ -66,7 +67,7 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { p ->
             val previous = p[K.USERNAME]
             if (previous != null && !previous.equals(username, ignoreCase = true)) {
-                p.remove(K.NEWEST); p.remove(K.OLDEST); p.remove(K.FULL); p.remove(K.LAST_SYNC)
+                p.remove(K.NEWEST); p.remove(K.OLDEST); p.remove(K.FULL); p.remove(K.LAST_SYNC); p.remove(K.BACKFILL_PLAN)
                 p.remove(K.SESSION_KEY); p.remove(K.SESSION_USER)
             }
             p[K.USERNAME] = username
@@ -108,7 +109,14 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun resetSync() {
-        context.dataStore.edit { p -> p.remove(K.NEWEST); p.remove(K.OLDEST); p.remove(K.FULL); p.remove(K.LAST_SYNC) }
+        context.dataStore.edit { p -> p.remove(K.NEWEST); p.remove(K.OLDEST); p.remove(K.FULL); p.remove(K.LAST_SYNC); p.remove(K.BACKFILL_PLAN) }
+    }
+
+    /** Persisted plan of the parallel history download (JSON), see SyncEngine. */
+    suspend fun backfillPlan(): String? = data.first()[K.BACKFILL_PLAN]
+
+    suspend fun saveBackfillPlan(json: String?) {
+        context.dataStore.edit { p -> if (json == null) p.remove(K.BACKFILL_PLAN) else p[K.BACKFILL_PLAN] = json }
     }
 
     suspend fun logout() {

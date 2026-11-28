@@ -26,6 +26,7 @@ class ScrobbleStatsApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         container = AppContainer(this)
         SyncWorker.ensureChannel(this)
+        if (com.scrobblestats.app.widget.WidgetUpdater.hasWidgets(this)) com.scrobblestats.app.widget.WidgetUpdater.schedule(this)
         appScope.launch {
             if (container.settings.currentCredentials() != null && container.settings.autoSync.first()) {
                 SyncWorker.schedule(this@ScrobbleStatsApp)

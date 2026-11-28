@@ -24,7 +24,17 @@ data class TimeRange(val period: Period, val fromUts: Long, val toUts: Long) {
     val days: Double get() = lengthSec / 86_400.0
 }
 
-enum class AccentScheme { NEON_BLUE, LASTFM_RED }
+/** Accent colours (all checked for ≥ 4.5:1 contrast on the dark cards and with black button text). */
+enum class AccentScheme(val labelRes: Int, val argb: Long) {
+    NEON_BLUE(R.string.accent_blue, 0xFF00A8FF),
+    LASTFM_RED(R.string.accent_red, 0xFFFF2A4B),
+    VIOLET(R.string.accent_violet, 0xFFA78BFA),
+    EMERALD(R.string.accent_emerald, 0xFF10D48E),
+    ORANGE(R.string.accent_orange, 0xFFFF8A3D),
+    PINK(R.string.accent_pink, 0xFFFF5CA8),
+    CYAN(R.string.accent_cyan, 0xFF22D3EE),
+    GOLD(R.string.accent_gold, 0xFFFFC233),
+}
 
 enum class AppLanguage(val tag: String) { SYSTEM(""), GERMAN("de"), ENGLISH("en") }
 
@@ -179,4 +189,47 @@ data class YearReview(
     val topNewArtist: String?,
     val months: IntArray,          // 0 = January
     val topGenres: List<String>,
+)
+
+/** Eight broad genres for the radar chart; fine-grained Last.fm tags are mapped onto them. */
+enum class Genre(val labelRes: Int) {
+    ROCK(R.string.genre_rock), METAL(R.string.genre_metal), POP(R.string.genre_pop), HIPHOP(R.string.genre_hiphop),
+    ELECTRONIC(R.string.genre_electronic), INDIE(R.string.genre_indie), RNB(R.string.genre_rnb), JAZZ(R.string.genre_jazz),
+}
+
+/** Share of listening per genre (values sum to 1 when [artistsUsed] > 0). */
+data class GenreProfile(val shares: Map<Genre, Double>, val artistsUsed: Int) {
+    fun share(g: Genre) = shares[g] ?: 0.0
+}
+
+enum class AverageScope { WORLD, COUNTRY }
+
+data class GenreUi(
+    val mine: GenreProfile? = null,
+    val average: GenreProfile? = null,
+    val scope: AverageScope = AverageScope.WORLD,
+    val country: String? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+data class Compatibility(
+    val score: Int,              // 0..100
+    val genreMatch: Double,      // 0..1
+    val artistMatch: Double,     // 0..1
+    val sharedArtists: List<String>,
+    val mine: GenreProfile,
+    val theirs: GenreProfile,
+)
+
+data class Milestone(val number: Long, val track: String, val artist: String, val uts: Long)
+
+data class Streaks(
+    val current: Int,
+    val longest: Int,
+    val longestEndUts: Long?,
+    val activeDays: Int,
+    val milestones: List<Milestone>,
+    val nextMilestone: Long?,
+    val total: Long,
 )

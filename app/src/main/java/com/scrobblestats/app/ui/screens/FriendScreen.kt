@@ -80,6 +80,7 @@ fun FriendScreen(ui: FriendUi, onPeriod: (Period) -> Unit, onBack: () -> Unit) {
                         OverviewScreen(
                             username = ui.username, profile = ui.profile, nowPlaying = null, period = ui.period, custom = null,
                             stats = stats, onOpenItem = null, onOpenReview = null, showTimeline = false, showSourceNote = false,
+                            extra = { com.scrobblestats.app.ui.components.CompatibilityCard(ui.compat, ui.compatLoading, ui.profile?.name ?: ui.username) },
                         )
                     }
                     1 -> ScrollPage {

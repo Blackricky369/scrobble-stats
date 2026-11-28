@@ -55,6 +55,7 @@ private object Fmt {
     private lateinit var int: NumberFormat
     private lateinit var dec: NumberFormat
     private lateinit var pct: NumberFormat
+    private lateinit var pct0: NumberFormat
 
     @Synchronized private fun ensure() {
         val l = Locale.getDefault()
@@ -63,17 +64,20 @@ private object Fmt {
         int = NumberFormat.getIntegerInstance(l)
         dec = NumberFormat.getNumberInstance(l).apply { maximumFractionDigits = 1; minimumFractionDigits = 1 }
         pct = NumberFormat.getPercentInstance(l).apply { maximumFractionDigits = 1; minimumFractionDigits = 1 }
+        pct0 = NumberFormat.getPercentInstance(l).apply { maximumFractionDigits = 0 }
     }
 
     @Synchronized fun int(v: Long): String { ensure(); return int.format(v) }
     @Synchronized fun dec(v: Double): String { ensure(); return dec.format(v) }
     @Synchronized fun pct(v: Double): String { ensure(); return pct.format(v) }
+    @Synchronized fun pct0(v: Double): String { ensure(); return pct0.format(v) }
 }
 
 fun Long.fmt(): String = Fmt.int(this)
 fun Int.fmt(): String = Fmt.int(this.toLong())
 fun Double.fmt1(): String = Fmt.dec(this)
 fun Double.pct(): String = Fmt.pct(this)
+fun Double.pct0(): String = Fmt.pct0(this)
 
 /** Date formatter for a skeleton such as "dMMMyyyy", localized for the current app language. */
 fun dateFormatter(skeleton: String): DateTimeFormatter {

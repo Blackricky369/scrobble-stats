@@ -91,8 +91,6 @@ private val hidden = PasswordVisualTransformation()
 @Composable
 fun SetupScreen(
     state: SetupState,
-    accent: AccentScheme,
-    onToggleAccent: () -> Unit,
     onLogin: (username: String, apiKey: String, apiSecret: String?, password: String?) -> Unit,
 ) {
     val color = LocalAccent.current
@@ -114,7 +112,6 @@ fun SetupScreen(
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Amoled.TextPrimary)
                 Text(stringResource(R.string.setup_tagline), color = Amoled.TextSecondary)
             }
-            AccentToggle(accent, onToggleAccent)
         }
         Spacer(Modifier.height(6.dp))
         AppCard {
@@ -170,27 +167,6 @@ fun SetupScreen(
             }
         }
         Text(stringResource(R.string.setup_privacy), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-fun AccentToggle(accent: AccentScheme, onToggle: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        listOf(
-            Triple(AccentScheme.NEON_BLUE, Amoled.NeonBlue, R.string.accent_blue),
-            Triple(AccentScheme.LASTFM_RED, Amoled.LastFmRed, R.string.accent_red),
-        ).forEach { (a, c, label) ->
-            val sel = a == accent
-            val name = stringResource(label)
-            Box(
-                Modifier.padding(3.dp).size(if (sel) 24.dp else 18.dp)
-                    .clip(CircleShape)
-                    .background(c)
-                    .then(if (sel) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
-                    .semantics { contentDescription = name; selected = sel }
-                    .clickable(role = Role.RadioButton, onClickLabel = stringResource(R.string.a11y_switch_accent)) { if (!sel) onToggle() },
-            )
-        }
     }
 }
 
@@ -269,12 +245,12 @@ fun SettingsScreen(
                 language, onLanguage,
             )
             Spacer(Modifier.height(14.dp))
-            Text(stringResource(R.string.settings_color), color = Amoled.TextSecondary, style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(6.dp))
-            ChoiceRow(
-                listOf(AccentScheme.NEON_BLUE to stringResource(R.string.accent_blue), AccentScheme.LASTFM_RED to stringResource(R.string.accent_red)),
-                accent, onAccent,
+            Text(
+                stringResource(R.string.settings_color) + " · " + stringResource(accent.labelRes),
+                color = Amoled.TextSecondary, style = MaterialTheme.typography.labelLarge,
             )
+            Spacer(Modifier.height(10.dp))
+            ColorGrid(accent, onAccent)
         }
 
         AppCard {
@@ -289,6 +265,11 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(10.dp))
             Text(stringResource(R.string.widget_hint), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
+        }
+
+        AppCard {
+            SectionTitle(stringResource(R.string.live_title), stringResource(R.string.live_sub))
+            LiveModeRow()
         }
 
         AppCard {
@@ -372,16 +353,78 @@ private fun <T> ChoiceRow(options: List<Pair<T, String>>, selected: T, onSelect:
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (value, label) ->
             val sel = value == selected
-            val c = when (value) {
-                AccentScheme.NEON_BLUE -> Amoled.NeonBlue
-                AccentScheme.LASTFM_RED -> Amoled.LastFmRed
-                else -> LocalAccent.current
-            }
+            val c = LocalAccent.current
             OutlinedButton(
                 { onSelect(value) }, Modifier.weight(1f).semantics { this.selected = sel }, shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(if (sel) 2.dp else 1.dp, if (sel) c else Amoled.Outline),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 8.dp),
             ) { Text(label, color = if (sel) c else Amoled.TextSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+        }
+    }
+}
+
+/**
+ * Optional live mode. Android only lets notification listeners see media sessions; the user
+ * grants that in the system settings, the app only reads track title and artist.
+ */
+@Composable
+private fun LiveModeRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val color = LocalAccent.current
+    var enabled by androidx.compose.runtime.remember { mutableStateOf(com.scrobblestats.app.widget.LiveMedia.isEnabled(context)) }
+    // re-check when returning from the system settings
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) enabled = com.scrobblestats.app.widget.LiveMedia.isEnabled(context)
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+    Text(stringResource(R.string.live_explain), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
+    Spacer(Modifier.height(10.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(if (enabled) R.string.live_on else R.string.live_off),
+            color = if (enabled) color else Amoled.TextSecondary, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium,
+        )
+        OutlinedButton(
+            onClick = {
+                val intent = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                    .putExtra(
+                        android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                        com.scrobblestats.app.widget.LiveMedia.component(context).flattenToString(),
+                    )
+                runCatching { context.startActivity(intent) }
+                    .onFailure { runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
+            },
+            shape = RoundedCornerShape(12.dp),
+        ) { Text(stringResource(if (enabled) R.string.live_manage else R.string.live_enable), color = color) }
+    }
+}
+
+/** All accent colours as tappable swatches (4 per row). */
+@Composable
+private fun ColorGrid(selected: AccentScheme, onSelect: (AccentScheme) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AccentScheme.entries.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                row.forEach { a ->
+                    val sel = a == selected
+                    val name = stringResource(a.labelRes)
+                    val c = Color(a.argb)
+                    Box(
+                        Modifier.size(48.dp)
+                            .clip(CircleShape)
+                            .then(if (sel) Modifier.border(3.dp, Color.White, CircleShape) else Modifier.border(1.dp, Amoled.Outline, CircleShape))
+                            .padding(if (sel) 6.dp else 4.dp)
+                            .clip(CircleShape)
+                            .background(c)
+                            .semantics { contentDescription = name; this.selected = sel }
+                            .clickable(role = Role.RadioButton) { onSelect(a) },
+                    )
+                }
+            }
         }
     }
 }

@@ -36,10 +36,7 @@ object Amoled {
 
 val LocalAccent = staticCompositionLocalOf { Amoled.NeonBlue }
 
-fun AccentScheme.color(): Color = when (this) {
-    AccentScheme.NEON_BLUE -> Amoled.NeonBlue
-    AccentScheme.LASTFM_RED -> Amoled.LastFmRed
-}
+fun AccentScheme.color(): Color = Color(argb)
 
 private val AppTypography = Typography().run {
     copy(

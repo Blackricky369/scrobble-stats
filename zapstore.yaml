@@ -11,11 +11,13 @@ description: |
 
   - Live "now playing" banner, key figures compared with the previous period
   - Bubble chart, listening timeline, artist share, tag cloud of your genres
+  - Genre radar: your genres vs. the average listener (worldwide or your country)
   - Listening rhythm by hour and weekday, top album cover grid
   - Rankings with rank changes, detail pages for artists, albums and tracks
   - Year in review to share, custom date ranges, home screen widget
-  - Export as CSV/JSON, view other public profiles
-  - English and German, screen reader support, AMOLED black theme
+  - Export as CSV/JSON, other public profiles with music compatibility
+  - Streaks & milestones, fast resumable sync, widget with live mode
+  - English and German, screen reader support, AMOLED black with 8 accent colours
 
   No Google services, no tracking, no own server – works on stock Android and GrapheneOS.
   Requires a free Last.fm API key. Not an official Last.fm app.
@@ -26,6 +28,7 @@ tags: [music, lastfm, statistics, privacy]
 icon: ./assets/zapstore/icon.png
 images:
   # Zapstore shows images in reverse order – listed last appears first
+  - ./assets/zapstore/9.png
   - ./assets/zapstore/8.png
   - ./assets/zapstore/7.png
   - ./assets/zapstore/6.png

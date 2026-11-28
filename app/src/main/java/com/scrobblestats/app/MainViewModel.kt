@@ -77,6 +77,8 @@ data class ReviewUi(
 
 data class FriendUi(
     val username: String,
+    val compat: com.scrobblestats.app.domain.Compatibility? = null,
+    val compatLoading: Boolean = false,
     val profile: UserProfile? = null,
     val period: Period = Period.D30,
     val stats: Map<Period, StatsSnapshot> = emptyMap(),
@@ -119,6 +121,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _tags = MutableStateFlow<Map<Period, TagUi>>(emptyMap())
     val tags: StateFlow<Map<Period, TagUi>> = _tags.asStateFlow()
     private val tagJobs = HashMap<Period, Job>()
+
+    private val _genre = MutableStateFlow<Map<Period, com.scrobblestats.app.domain.GenreUi>>(emptyMap())
+    val genre: StateFlow<Map<Period, com.scrobblestats.app.domain.GenreUi>> = _genre.asStateFlow()
+    private val _genreScope = MutableStateFlow(com.scrobblestats.app.domain.AverageScope.WORLD)
+    private val genreJobs = HashMap<Period, Job>()
+
+    private val _streaks = MutableStateFlow<com.scrobblestats.app.domain.Streaks?>(null)
+    val streaks: StateFlow<com.scrobblestats.app.domain.Streaks?> = _streaks.asStateFlow()
 
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
@@ -173,13 +183,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         container.syncEngine.refreshStatus()
         launch { loadProfile(creds) }
         launch { loadStats(_period.value, force = true) }
+        launch { loadStreaks() }
         SyncWorker.runNow(getApplication())
         // Recalculate whenever new scrobbles arrive in the local database.
         launch {
             dao.observeCount().drop(1).debounce(2_000).distinctUntilChanged().collectLatest {
                 _stats.value = emptyMap()
                 _tags.value = emptyMap()
+                _genre.value = emptyMap()
                 _review.update { it.copy(data = null) }
+                launch { loadStreaks() }
                 loadStats(_period.value, force = true)
             }
         }
@@ -218,6 +231,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _stats.update { it + (p to snapshot) }
             _error.value = null
             loadTags(p, snapshot, creds)
+            loadGenre(p, snapshot, creds)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             _error.value = errors.of(e)
@@ -241,6 +255,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _tags.update { it + (p to TagUi(error = errors.of(e))) }
             }
         }
+    }
+
+    private suspend fun loadStreaks() {
+        _streaks.value = runCatching { container.stats.streaks() }.getOrNull()
+    }
+
+    /** Own genre profile for the period plus the "average listener" reference (world or own country). */
+    private fun loadGenre(p: Period, snapshot: StatsSnapshot, creds: Credentials, force: Boolean = false) {
+        if (!force && _genre.value[p]?.mine != null) return
+        genreJobs[p]?.cancel()
+        genreJobs[p] = viewModelScope.launch {
+            val scope = _genreScope.value
+            val country = _profile.value?.country
+            _genre.update { it + (p to (it[p] ?: com.scrobblestats.app.domain.GenreUi()).copy(loading = true, scope = scope, country = country, error = null)) }
+            try {
+                val mine = container.tags.genreProfile(creds.apiKey, snapshot.topArtists.map { it.name to it.plays })
+                val avg = container.tags.averageProfile(creds.apiKey, if (scope == com.scrobblestats.app.domain.AverageScope.COUNTRY) country else null)
+                _genre.update { it + (p to com.scrobblestats.app.domain.GenreUi(mine, avg, scope, country)) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _genre.update { it + (p to com.scrobblestats.app.domain.GenreUi(scope = scope, country = country, error = errors.of(e))) }
+            }
+        }
+    }
+
+    fun setGenreScope(scope: com.scrobblestats.app.domain.AverageScope) {
+        if (_genreScope.value == scope) return
+        _genreScope.value = scope
+        val p = _period.value
+        val snapshot = _stats.value[p] ?: return
+        val creds = currentCreds() ?: return
+        loadGenre(p, snapshot, creds, force = true)
     }
 
     fun selectPeriod(p: Period) {
@@ -273,6 +319,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _nowPlaying.value = runCatching { container.lastFm.nowPlaying(creds.apiKey, creds.username) }.getOrNull()
             _stats.value = emptyMap()
             _tags.value = emptyMap()
+            _genre.value = emptyMap()
             loadStats(_period.value, force = true)
             _refreshing.value = false
         }
@@ -283,8 +330,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissError() { _error.value = null }
 
     fun setAccent(a: AccentScheme) = viewModelScope.launch { settings.setAccent(a) }
-
-    fun toggleAccent() = setAccent(if (accent.value == AccentScheme.NEON_BLUE) AccentScheme.LASTFM_RED else AccentScheme.NEON_BLUE)
 
     fun setAutoSync(enabled: Boolean) = viewModelScope.launch {
         settings.setAutoSync(enabled)
@@ -363,6 +408,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val name = username.trim().ifEmpty { return }
         _friend.value = FriendUi(name)
         loadFriend(Period.D30)
+        loadCompatibility(name)
+    }
+
+    /** Taste match with another user, based on all-time top artists and genre profiles. */
+    private fun loadCompatibility(name: String) {
+        val creds = currentCreds() ?: return
+        viewModelScope.launch {
+            _friend.update { it?.copy(compatLoading = true) }
+            val result = runCatching {
+                val mineArtists = container.stats.load(container.stats.rangeFor(Period.ALL), creds, _profile.value).topArtists
+                val theirArtists = container.lastFm.topArtists(creds.apiKey, name, "overall", 200).items
+                val mine = container.tags.genreProfile(creds.apiKey, mineArtists.map { it.name to it.plays })
+                val theirs = container.tags.genreProfile(creds.apiKey, theirArtists.map { it.name to it.plays })
+                com.scrobblestats.app.data.StatsRepository.compatibility(mineArtists, theirArtists, mine, theirs)
+            }.getOrNull()
+            _friend.update { if (it?.username == name) it.copy(compat = result, compatLoading = false) else it }
+        }
     }
 
     fun friendPeriod(p: Period) {

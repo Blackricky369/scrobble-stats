@@ -18,6 +18,10 @@ import com.scrobblestats.app.domain.TimeRange
 import com.scrobblestats.app.domain.TimelinePoint
 import com.scrobblestats.app.domain.UserProfile
 import com.scrobblestats.app.domain.YearReview
+import com.scrobblestats.app.domain.Compatibility
+import com.scrobblestats.app.domain.GenreProfile
+import com.scrobblestats.app.domain.Milestone
+import com.scrobblestats.app.domain.Streaks
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -49,7 +53,9 @@ class StatsRepository(
     suspend fun load(range: TimeRange, creds: Credentials, profile: UserProfile?, useLocal: Boolean = true): StatsSnapshot {
         if (!useLocal) return remote(range, creds, profile, useLocal = false)
         val markers = settings.currentMarkers()
-        val oldest = dao.oldestUts()
+        // While the parallel sync runs, old slices may already be loaded while the middle is still
+        // missing – so only trust the range the sync reports as gap-free.
+        val oldest = if (markers.fullHistory) dao.oldestUts() else markers.oldestUts.takeIf { it > 0 }
         val localCovers = markers.fullHistory || (range.period != Period.ALL && oldest != null && oldest <= range.fromUts)
         return if (localCovers) local(range, profile, markers.fullHistory, oldest)
         else remote(range, creds, profile, useLocal = true)
@@ -266,6 +272,27 @@ class StatsRepository(
         )
     }
 
+    // ---------------------------------------------------------------- streaks & milestones
+
+    /** Listening streaks and milestone scrobbles from the local history (needs the full history). */
+    suspend fun streaks(): Streaks? {
+        if (!settings.currentMarkers().fullHistory) return null
+        val total = dao.count()
+        if (total == 0L) return null
+        val days = dao.perDay(0, System.currentTimeMillis() / 1000 + 1)
+            .mapNotNull { runCatching { LocalDate.parse(it.k) }.getOrNull() }.toSortedSet()
+        val (current, longest, longestEnd) = streakStats(days, LocalDate.now(zone))
+        val milestones = MILESTONES.filter { it <= total }.mapNotNull { n ->
+            dao.nth(n - 1)?.let { Milestone(n, it.track, it.artist, it.uts) }
+        }
+        return Streaks(
+            current = current, longest = longest,
+            longestEndUts = longestEnd?.atStartOfDay(zone)?.toEpochSecond(),
+            activeDays = days.size, milestones = milestones,
+            nextMilestone = MILESTONES.firstOrNull { it > total }, total = total,
+        )
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** Days in the range, capped to the account age so young accounts get a fair average. */
@@ -333,6 +360,44 @@ class StatsRepository(
     private fun NameCount.toRanked(kind: ItemKind) = RankedItem(kind, name, sub, plays, image?.takeIf { it.isNotBlank() })
 
     companion object {
+        val MILESTONES = listOf(1L, 100, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000)
+
+        /** Pure – unit tested. Returns (current streak, longest streak, last day of the longest). */
+        fun streakStats(days: java.util.SortedSet<LocalDate>, today: LocalDate): Triple<Int, Int, LocalDate?> {
+            var current = 0
+            var d = if (today in days) today else today.minusDays(1)
+            while (d in days) { current++; d = d.minusDays(1) }
+            var longest = 0; var run = 0; var prev: LocalDate? = null; var longestEnd: LocalDate? = null
+            for (day in days) {
+                run = if (prev != null && prev.plusDays(1) == day) run + 1 else 1
+                if (run > longest) { longest = run; longestEnd = day }
+                prev = day
+            }
+            return Triple(current, longest, longestEnd)
+        }
+
+        /**
+         * Pure – unit tested. 60 % genre overlap + 40 % artist overlap (square-rooted, because two
+         * people rarely share more than a small part of their artists).
+         */
+        fun compatibility(
+            mineArtists: List<RankedItem>, theirArtists: List<RankedItem>, mine: GenreProfile, theirs: GenreProfile,
+        ): Compatibility {
+            val genreMatch = 1.0 - 0.5 * com.scrobblestats.app.domain.Genre.entries.sumOf { kotlin.math.abs(mine.share(it) - theirs.share(it)) }
+            fun shares(list: List<RankedItem>): Map<String, Double> {
+                val top = list.filter { it.plays > 0 }.take(100)
+                val sum = top.sumOf { it.plays }.toDouble().takeIf { it > 0 } ?: return emptyMap()
+                return top.associate { it.name.lowercase() to it.plays / sum }
+            }
+            val a = shares(mineArtists); val b = shares(theirArtists)
+            val common = a.keys.intersect(b.keys)
+            val artistMatch = common.sumOf { minOf(a.getValue(it), b.getValue(it)) }
+            val display = mineArtists.associateBy { it.name.lowercase() }
+            val shared = common.sortedByDescending { minOf(a.getValue(it), b.getValue(it)) }.take(5).map { display[it]?.name ?: it }
+            val score = (100 * (0.6 * genreMatch.coerceIn(0.0, 1.0) + 0.4 * kotlin.math.sqrt(artistMatch.coerceIn(0.0, 1.0)))).toInt()
+            return Compatibility(score.coerceIn(0, 100), genreMatch, artistMatch, shared, mine, theirs)
+        }
+
         private fun key(item: RankedItem) = "${item.subtitle.orEmpty()}\u0000${item.name}"
 
         /** Pure – unit tested. */

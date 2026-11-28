@@ -180,6 +180,10 @@ interface ScrobbleDao {
 
     @Query("SELECT * FROM scrobbles ORDER BY uts DESC LIMIT 1")
     suspend fun latest(): ScrobbleEntity?
+
+    /** The scrobble at position [offset] (0 = very first one). */
+    @Query("SELECT * FROM scrobbles ORDER BY uts ASC, id ASC LIMIT 1 OFFSET :offset")
+    suspend fun nth(offset: Long): ScrobbleEntity?
 }
 
 @Dao

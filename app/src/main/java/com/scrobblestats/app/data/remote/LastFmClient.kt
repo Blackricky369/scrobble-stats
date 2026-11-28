@@ -210,6 +210,20 @@ class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscro
         bestImage(call(apiKey, "album.getinfo", mapOf("artist" to artist, "album" to album, "autocorrect" to "1")).obj("album")?.get("image"))
     }.getOrNull()
 
+    /**
+     * Most listened artists on Last.fm – worldwide (chart.getTopArtists) or for one country
+     * (geo.getTopArtists) – with their listener counts. Used as the "average listener" reference.
+     */
+    suspend fun chartTopArtists(apiKey: String, country: String?, limit: Int): List<Pair<String, Long>> {
+        val res = if (country.isNullOrBlank()) call(apiKey, "chart.gettopartists", mapOf("limit" to "$limit")).obj("artists")
+        else call(apiKey, "geo.gettopartists", mapOf("country" to country, "limit" to "$limit")).obj("topartists")
+        return res?.list("artist").orEmpty().mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val name = o.str("name") ?: return@mapNotNull null
+            name to (o.long("listeners") ?: 0L)
+        }.filter { it.second > 0 }
+    }
+
     /** Top tags of an artist (name + relative weight 0..100). Unknown artists yield an empty list. */
     suspend fun artistTopTags(apiKey: String, artist: String): List<Pair<String, Int>> = try {
         call(apiKey, "artist.gettoptags", mapOf("artist" to artist, "autocorrect" to "1"))
