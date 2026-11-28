@@ -1,6 +1,12 @@
 # Scrobble Stats
 
 **Deine Last.fm-Statistiken als native Android-App – serverlos, privat, ohne Google-Dienste.**
+
+<p align="center">
+  <a href="https://zapstore.dev/apps/com.scrobblestats.app"><b>⚡ Im Zapstore verfügbar / Available on Zapstore</b></a>
+  &nbsp;·&nbsp;
+  <a href="../../releases/latest"><b>⬇ APK herunterladen / Download APK</b></a>
+</p>
 *[English version below](#english)*
 
 <p align="center">
@@ -33,7 +39,10 @@
 
 ## Installation
 
-1. APK aus den [Releases](../../releases) herunterladen und installieren (Android 13 oder neuer)
+1. Installieren (Android 13 oder neuer), auf einem dieser Wege:
+   - **[Zapstore](https://zapstore.dev/apps/com.scrobblestats.app)** – mit automatischen Updates
+   - **APK** aus den [Releases](../../releases/latest) herunterladen
+   - **[Obtainium](https://obtainium.imranr.dev/)** mit der Adresse dieses Repositorys – mit automatischen Updates
 2. Kostenlosen Last.fm-API-Key erstellen: <https://www.last.fm/api/account/create>
 3. In der App Benutzername und API-Key eingeben – fertig
 
@@ -82,7 +91,7 @@ listening timeline · artist share donut · personal **tag cloud** (Last.fm tags
 weighted by your plays) · activity by hour and weekday · top album cover grid · searchable,
 sortable rankings · 8 time ranges (7 days … all time) · AMOLED black theme with switchable accent.
 
-**Install:** grab the APK from [Releases](../../releases), create a free API key at
+**Install:** get it on [Zapstore](https://zapstore.dev/apps/com.scrobblestats.app), via Obtainium, or grab the APK from [Releases](../../releases/latest); then create a free API key at
 <https://www.last.fm/api/account/create> and enter it together with your username.
 The UI is currently in German.
 
