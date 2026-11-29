@@ -1,0 +1,69 @@
+# Übergabe – Stand 29.11.2026 (Version 1.4.0 in Arbeit)
+
+Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Datei.
+
+## Wo wir stehen
+
+- Branch: **`ccr-d039be0f-2w9r7l`** (noch **nicht** in `main` gemergt), letzter Commit siehe `git log`.
+- Version im Code: **1.4.0 / versionCode 6**, Changelogs DE/EN liegen in `fastlane/metadata/android/*/changelogs/6.txt`.
+- Alle 25 Punkte des 1.4-Plans sind umgesetzt (Liste unten). 99 Unit-Tests grün (inkl. Live-Tests,
+  Screenshots), Lint 0 Fehler.
+- Der Nutzer testet gerade **Test-APK 3** auf dem Handy (Langzeittest Scrobbeln mit TIDAL).
+
+## Arbeitsweise mit dem Nutzer (wichtig)
+
+1. Fehler beheben → **schnelle Test-APK** schicken: im Arbeitsordner `./gradlew assembleRelease`
+   (mit `keystore.properties` + `release.keystore` → mit dem echten Schlüssel signiert, installiert sich
+   über die vorhandene App, Daten bleiben). **Keine** frische Kopie / Reproduzierbarkeitsprüfung.
+2. Erst wenn der Nutzer **komplett zufrieden** ist: Release nach `docs/ENTWICKLUNG.md`
+   (frische Kopie, `--no-build-cache`, zweite Kopie ohne Schlüssel, `apksigcopier compare`),
+   Commit-ID merken, Nutzer merged in `main` **ohne Squash/Rebase** (APK enthält die Commit-ID),
+   GitHub-Release `v1.4.0` mit `ScrobbleStats-1.4.0.apk`, ggf. Zapstore.
+3. Nutzer arbeitet nur am Handy, schreibt Deutsch, schickt Screenshots.
+
+## Bauumgebung (Cloud-Sitzung)
+
+- Android-SDK fehlt anfangs: cmdline-tools nach `/opt/android-sdk` laden,
+  `sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"`, `local.properties` mit `sdk.dir`.
+- Maven Central antwortet über den Proxy oft mit **429**: Gradle mit `--max-workers=1`
+  `-Dorg.gradle.internal.repository.max.retries=10 -Dorg.gradle.internal.repository.initial.backoff=5000`
+  in einer Schleife mit Pausen wiederholen, bis alles im Cache ist. (Einen anderen Spiegel per
+  Init-Skript einzutragen wurde von der Sitzung blockiert – nicht nochmal versuchen.)
+- Geheimnisse aus dem Archiv des Nutzers (`PRIVAT-GEHEIM`): `keystore.properties`, `release.keystore`,
+  `lastfm.properties` ins Projektverzeichnis legen – **nie committen** (stehen in `.gitignore`).
+- `apksigcopier` per `pip install apksigcopier`, `build-tools/37.0.0` in den `PATH`.
+
+## Neu in 1.4.0 (Überblick, Details im Code)
+
+| Bereich | Wo |
+|---|---|
+| Fix Genre-Netzdiagramm (Achse abwählbar) | `ui/components/RadarChart.kt` (`nextSelection`) |
+| Eigenes Scrobbeln: Regeln, Korrekturen, Tracker pro **Medien-Sitzung** | `scrobble/ScrobbleRules.kt` |
+| Warteschlange (Room v3), Senden in 50er-Paketen, Doppelte-Erkennung, sofortiges Senden | `scrobble/ScrobbleRepository.kt`, `ScrobbleWorker.kt` |
+| Live-Modus: Anzeige, Steuerung, Scrobbeln, Rebind nach Updates | `widget/MediaWatcherService.kt`, `UpdateReceiver` in `ScrobbleWidget.kt` |
+| Player-Apps: pro App „Steuern“ und „Scrobbeln“ | `SettingsRepository` (`controlBlocked`, `allowedPlayers`), `PlayersScreen` |
+| Widget mit Steuerung (kompakt/breit/hoch, hell/dunkel) | `widget/ScrobbleWidget.kt`, `res/layout/widget_scrobbles*.xml` |
+| Song-Infos (Deezer, Hörprobe, Last.fm), einzeln schaltbar, Offline-Cache | `data/TrackInfoRepository.kt`, `data/remote/DeezerClient.kt`, `data/AudioAnalyzer.kt`, `ui/components/NowPlaying.kt` |
+| Tab „Zuletzt“, Suche, Heute vor X Jahren | `ui/screens/RecentScreen.kt`, `StatsRepository.onThisDay/search` |
+| Serien-Seite, Abzeichen, Erinnerung, Wochenbericht | `ui/screens/StreaksScreen.kt`, `data/ReportWorkers.kt` |
+| Einstellungen: heller Modus, Zeiträume, Sync-Abstand, Sicherung, Speicher, Protokoll | `ui/screens/SettingsExtras.kt`, `ui/theme/Theme.kt`, `data/StorageManager.kt`, `ErrorLog.kt` |
+| Sitzungs-Anleitung + optionaler neuer API-Key | `SetupScreens.kt` (`SessionGuide`), `MainViewModel.mobileLogin/startWebAuth` |
+| Netzwerk nur Last.fm + Deezer | `AppContainer.kt` (`HostAllowlist`) |
+
+## Erkenntnisse aus den Handy-Tests
+
+- Scrobbeln braucht eine **Last.fm-Sitzung** (API-Secret + Mobile-/Web-Login). Der Nutzer hatte anfangs
+  nur den API-Key; jetzt verbunden, Scrobbeln mit TIDAL funktioniert (Test-APK 2/3).
+- Last.fm zeigt den Secret nicht immer auf der Übersicht; Key und Secret müssen von **derselben**
+  API-Anwendung stammen (sonst Fehler 13 „Ungültige Signatur“).
+- Nach App-Updates war der Live-Modus nicht verbunden (Android bindet Notification-Listener nicht neu) →
+  `LiveMedia.ensureBound()` (requestRebind) eingebaut, noch auf dem Handy zu bestätigen.
+- Ohne Freigabe startete der Widget-Play-Knopf Audible → Steuerung nur noch für erlaubte Apps.
+
+## Offen / als Nächstes
+
+1. Rückmeldung zum Langzeittest von Test-APK 3 abwarten (Protokoll: Einstellungen → Speicher → Protokoll).
+2. Kleinigkeiten (optional): Lint-Hinweise „PluralsCandidate“ bei einigen Texten.
+3. Danach Release-Ablauf (siehe oben) und README-Screenshots/Store-Bilder ggf. um neue Ansichten ergänzen
+   (`ScreenshotTest` erzeugt sie bereits: `app/build/screenshots/de_10…de_18`, `en_10…en_18`).
+4. F-Droid-Antrag frühestens Ende Februar 2027 (siehe Archiv `F-Droid/`), Rezept dann auf 1.4.0 aktualisieren.
