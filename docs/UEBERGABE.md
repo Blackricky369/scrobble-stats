@@ -1,14 +1,17 @@
-# Übergabe – Stand 29.11.2026 (Version 1.4.0 – Release)
+# Übergabe – Stand 29.11.2026 (Version 1.4.0 veröffentlicht)
 
 Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Datei.
 
 ## Wo wir stehen
 
-- Branch: **`ccr-d039be0f-2w9r7l`**, Release-Commit = Ziel des Tags **`v1.4.0`** (wird ohne Squash/Rebase nach `main` übernommen).
+- **1.4.0 ist veröffentlicht**: Tag `v1.4.0` = Commit `1155478be4107c68d199e3b0ef00173df5556bd8` (per Merge-Commit in `main`),
+  GitHub-Release mit `ScrobbleStats-1.4.0.apk` (SHA-256 `6c361bcf…22239`), Zapstore versionCode 6 (zsp 2.1.0).
 - Version im Code: **1.4.0 / versionCode 6**, Changelogs DE/EN liegen in `fastlane/metadata/android/*/changelogs/6.txt`.
 - Alle 25 Punkte des 1.4-Plans sind umgesetzt (Liste unten). 101 Unit-Tests grün (inkl. Live-Tests,
   Screenshots), Lint 0 Fehler.
 - Test-APK 4 (Korrekturen siehe Abschnitt „Test-APK 4“) vom Nutzer abgenommen → reproduzierbarer Release 1.4.0.
+- Store-Texte (Zapstore, Fastlane) erklären beide Nutzungsarten: nur Statistiken oder Statistiken + Scrobbeln.
+  Store-Texte immer auf **Englisch** (Zapstore), Fastlane zusätzlich Deutsch.
 
 ## Arbeitsweise mit dem Nutzer (wichtig)
 
@@ -20,6 +23,16 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
    Commit-ID merken, Nutzer merged in `main` **ohne Squash/Rebase** (APK enthält die Commit-ID),
    GitHub-Release `v1.4.0` mit `ScrobbleStats-1.4.0.apk`, ggf. Zapstore.
 3. Nutzer arbeitet nur am Handy, schreibt Deutsch, schickt Screenshots.
+
+## Release-Hinweise aus 1.4.0
+
+- Diese Sitzung darf **keine Tags pushen** (403) und keine Releases anlegen: Der Nutzer erstellt das Release auf
+  GitHub mit neuem Tag; **Target = Release-Branch** (steht auf dem Release-Commit), nicht `main`, wenn per Merge-Commit gemergt wurde.
+- PR mit **„Create a merge commit“** mergen (kein Squash/Rebase), sonst ändert sich die Commit-ID in der APK.
+- Zapstore: `zsp` aus github.com/zapstore/zsp bauen (`make build`, Ausführen braucht die ausdrückliche Erlaubnis des Nutzers),
+  Arbeitsordner mit lokaler APK, `release_source: ./ScrobbleStats-X.Y.Z.apk`, `metadata_sources: []`;
+  erst `zsp check` mit `SIGN_WITH` (Signer muss `npub18emk…037vc` sein, `authorized: true`), dann
+  `zsp publish --skip-preview --commit <Hash>`. Nutzer bestätigt in Amber und löscht die Bunker-Verbindung danach.
 
 ## Bauumgebung (Cloud-Sitzung)
 
@@ -72,8 +85,8 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
 
 ## Offen / als Nächstes
 
-1. Release 1.4.0 abschließen, falls noch offen: `main` enthält den Tag-Commit `v1.4.0`, GitHub-Release mit
-   `ScrobbleStats-1.4.0.apk` und Changelog, danach Zapstore (`zsp publish`).
+1. Auf Rückmeldungen zu 1.4.0 warten. Nach „Session trennen“ + neuer Anmeldung bestätigen, dass Scrobbeln ohne
+   Live-Modus aus/an funktioniert (Protokoll: „Last.fm session connected – live mode restarts“).
 2. Kleinigkeiten (optional): Lint-Hinweise „PluralsCandidate“ bei einigen Texten.
 3. README-Screenshots/Store-Bilder ggf. um neue Ansichten ergänzen
    (`ScreenshotTest` erzeugt sie bereits: `app/build/screenshots/de_10…de_18`, `en_10…en_18`).
