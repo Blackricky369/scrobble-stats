@@ -47,6 +47,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } else null
         val ok = container.syncEngine.sync()
         progressJob?.cancel()
+        // safety net: scrobbles that arrived while a submit was running are sent with the next sync
+        if (container.database.queueDao().pending(1).isNotEmpty()) com.scrobblestats.app.scrobble.ScrobbleWorker.enqueue(applicationContext, delaySec = 5)
         if (ok && wantsForeground && container.settings.currentMarkers().fullHistory) notifyDone(container.syncEngine.status.value)
         if (ok) Result.success() else Result.retry()
     }
@@ -96,10 +98,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             )
         }
 
-        fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS).setConstraints(network).build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+        /** Background sync every [hours] hours; [replace] applies a changed interval right away. */
+        fun schedule(context: Context, hours: Int = 1, replace: Boolean = false) {
+            val request = PeriodicWorkRequestBuilder<SyncWorker>(hours.coerceIn(1, 24).toLong(), TimeUnit.HOURS).setConstraints(network).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                PERIODIC, if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP, request,
+            )
         }
+
+        val INTERVALS = listOf(1, 3, 6, 12, 24)
 
         /** User-initiated sync (login, pull-to-refresh, "sync now"). */
         fun runNow(context: Context) {

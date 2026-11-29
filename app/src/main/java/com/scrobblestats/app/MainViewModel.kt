@@ -27,6 +27,16 @@ import com.scrobblestats.app.domain.UserProfile
 import com.scrobblestats.app.domain.YearReview
 import com.scrobblestats.app.ui.components.fmt
 import com.scrobblestats.app.widget.WidgetUpdater
+import com.scrobblestats.app.widget.LiveMedia
+import com.scrobblestats.app.widget.LivePlayback
+import com.scrobblestats.app.widget.MediaAction
+import com.scrobblestats.app.data.local.QueuedScrobble
+import com.scrobblestats.app.domain.InfoField
+import com.scrobblestats.app.domain.PlayerApp
+import com.scrobblestats.app.domain.SavedFriend
+import com.scrobblestats.app.ui.components.NowPlayingUi
+import com.scrobblestats.app.ui.screens.ScrobbleSettingsUi
+import com.scrobblestats.app.ui.screens.StreaksUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,6 +47,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -169,21 +180,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var sessionJob: Job? = null
     private var statsJob: Job? = null
 
-    init {
-        viewModelScope.launch {
-            auth.collectLatest { state ->
-                sessionJob?.cancel()
-                if (state is AuthState.LoggedIn) sessionJob = launch { runSession(state.creds) }
-                else { _profile.value = null; _stats.value = emptyMap(); _nowPlaying.value = null }
-            }
-        }
-    }
-
     private suspend fun runSession(creds: Credentials) = kotlinx.coroutines.coroutineScope {
         container.syncEngine.refreshStatus()
         launch { loadProfile(creds) }
         launch { loadStats(_period.value, force = true) }
         launch { loadStreaks() }
+        launch { refreshRecent() }
+        launch { watchNowPlaying(creds) }
+        launch { watchVisiblePeriods() }
         SyncWorker.runNow(getApplication())
         // Recalculate whenever new scrobbles arrive in the local database.
         launch {
@@ -193,6 +197,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _genre.value = emptyMap()
                 _review.update { it.copy(data = null) }
                 launch { loadStreaks() }
+                launch { refreshRecent() }
                 loadStats(_period.value, force = true)
             }
         }
@@ -333,7 +338,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAutoSync(enabled: Boolean) = viewModelScope.launch {
         settings.setAutoSync(enabled)
-        if (enabled) SyncWorker.schedule(getApplication()) else SyncWorker.cancel(getApplication())
+        if (enabled) SyncWorker.schedule(getApplication(), settings.syncIntervalHours.first(), replace = true) else SyncWorker.cancel(getApplication())
     }
 
     // ------------------------------------------------------------------ language
@@ -406,6 +411,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openFriend(username: String) {
         val name = username.trim().ifEmpty { return }
+        viewModelScope.launch { settings.rememberFriend(name) }
         _friend.value = FriendUi(name)
         loadFriend(Period.D30)
         loadCompatibility(name)
@@ -488,7 +494,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 settings.saveCredentials(profile.name, key, secret)
                 sessionPair?.let { settings.saveSession(it.first, it.second) }
                 _profile.value = profile
-                if (settings.autoSync.first()) SyncWorker.schedule(getApplication())
+                if (settings.autoSync.first()) SyncWorker.schedule(getApplication(), settings.syncIntervalHours.first())
                 _setup.value = SetupState()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -501,7 +507,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         SyncWorker.cancel(getApplication())
         container.syncEngine.wipe()
         container.tags.clear()
+        container.scrobbles.clear()
+        container.trackInfo.clear()
+        settings.setScrobbleEnabled(false)
         _tags.value = emptyMap()
+        _recent.value = com.scrobblestats.app.ui.screens.RecentUi()
         _custom.value = null
         _period.value = Period.D30
         settings.logout()
@@ -531,6 +541,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 settings.saveApiSecret(secret)
                 settings.saveSession(name, key)
                 _session.value = SessionUi(message = str(R.string.session_connected_as, name))
+                com.scrobblestats.app.scrobble.ScrobbleWorker.enqueue(getApplication(), delaySec = 5) // waiting scrobbles can go now
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _session.value = SessionUi(error = errors.of(e))
@@ -568,6 +579,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val shown = name.ifBlank { creds.username }
                 settings.saveSession(shown, key)
                 _session.value = SessionUi(message = str(R.string.session_connected_as, shown))
+                com.scrobblestats.app.scrobble.ScrobbleWorker.enqueue(getApplication(), delaySec = 5)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _session.value = _session.value.copy(busy = false, error = errors.of(e))
@@ -578,5 +590,281 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun disconnectSession() = viewModelScope.launch {
         settings.clearSession()
         _session.value = SessionUi(message = str(R.string.session_disconnected))
+    }
+
+    // ================================================================== 1.4
+
+    val lightMode: StateFlow<Boolean> = settings.lightMode.stateIn(viewModelScope, SharingStarted.Eagerly,
+        app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE).getBoolean("light_mode", false))
+    val visiblePeriods: StateFlow<Set<Period>> = settings.visiblePeriods.stateIn(viewModelScope, SharingStarted.Eagerly, Period.entries.toSet())
+    val syncInterval: StateFlow<Int> = settings.syncIntervalHours.stateIn(viewModelScope, SharingStarted.Eagerly, 1)
+    val disabledInfo: StateFlow<Set<InfoField>> = settings.disabledInfo.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    val streakReminder: StateFlow<Boolean> = settings.streakReminder.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val weeklyReport: StateFlow<Boolean> = settings.weeklyReport.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val friends: StateFlow<List<SavedFriend>> = settings.friends.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val queue: StateFlow<List<QueuedScrobble>> = container.scrobbles.queue.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val livePlayback: StateFlow<LivePlayback?> = LiveMedia.playback
+
+    private val players: kotlinx.coroutines.flow.Flow<List<PlayerApp>> =
+        combine(settings.seenPlayers, settings.allowedPlayers) { seen, allowed ->
+            (seen + allowed).filter { it != app.packageName }.map { pkg -> PlayerApp(pkg, appLabel(pkg), pkg in allowed) }
+                .sortedWith(compareByDescending<PlayerApp> { it.allowed }.thenBy { it.label.lowercase() })
+        }
+
+    val scrobbleUi: StateFlow<ScrobbleSettingsUi> = combine(
+        combine(settings.scrobbleEnabled, settings.autoCorrect, settings.sessionUser) { e, c, s -> Triple(e, c, s != null) },
+        players, container.scrobbles.pendingCount, container.scrobbles.status,
+    ) { (enabled, correct, session), list, pending, status ->
+        ScrobbleSettingsUi(enabled, correct, session, list, pending, status)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ScrobbleSettingsUi())
+
+    private fun appLabel(pkg: String): String = runCatching {
+        val pm = getApplication<Application>().packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
+
+    // ------------------------------------------------------------------ appearance & sync settings
+
+    fun setLightMode(light: Boolean) = viewModelScope.launch {
+        settings.setLightMode(light)
+        runCatching { WidgetUpdater.update(getApplication(), fetch = false) }
+    }
+
+    fun togglePeriod(p: Period) = viewModelScope.launch {
+        val cur = visiblePeriods.value
+        val next = if (p in cur) cur - p else cur + p
+        if (next.isNotEmpty()) settings.setVisiblePeriods(next)
+    }
+
+    /** Keeps the selected period among the visible ones. */
+    private suspend fun watchVisiblePeriods() {
+        settings.visiblePeriods.collect { visible ->
+            val cur = _period.value
+            if (cur !in visible) {
+                val first = Period.entries.firstOrNull { it in visible && (it != Period.CUSTOM || _custom.value != null) }
+                if (first != null) selectPeriod(first)
+            }
+        }
+    }
+
+    fun setSyncInterval(hours: Int) = viewModelScope.launch {
+        settings.setSyncInterval(hours)
+        if (settings.autoSync.first()) SyncWorker.schedule(getApplication(), hours, replace = true)
+    }
+
+    // ------------------------------------------------------------------ scrobbling
+
+    fun setScrobbleEnabled(on: Boolean) = viewModelScope.launch {
+        settings.setScrobbleEnabled(on)
+        if (on) com.scrobblestats.app.scrobble.ScrobbleWorker.enqueue(getApplication(), delaySec = 5)
+    }
+
+    fun setAutoCorrect(on: Boolean) = viewModelScope.launch { settings.setAutoCorrect(on) }
+    fun setPlayerAllowed(pkg: String, allowed: Boolean) = viewModelScope.launch { settings.setPlayerAllowed(pkg, allowed) }
+    fun forgetPlayer(pkg: String) = viewModelScope.launch { settings.forgetPlayer(pkg) }
+    fun sendQueueNow() = com.scrobblestats.app.scrobble.ScrobbleWorker.runNow(getApplication())
+    fun saveQueued(item: QueuedScrobble) = viewModelScope.launch { container.scrobbles.update(item) }
+    fun deleteQueued(ids: List<Long>) = viewModelScope.launch { container.scrobbles.delete(ids) }
+
+    // ------------------------------------------------------------------ now playing: controls, ♥, song infos
+
+    private val _npUi = MutableStateFlow(NowPlayingUi())
+    val npUi: StateFlow<NowPlayingUi> = combine(_npUi, livePlayback, disabledInfo, sessionUser) { ui, live, disabled, session ->
+        ui.copy(live = live, enabled = InfoField.entries.toSet() - disabled, canLove = session != null)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, NowPlayingUi())
+
+    /** The track shown in the banner: this device (live mode) first, else Last.fm's "now playing". */
+    val shownNowPlaying: StateFlow<NowPlaying?> = combine(LiveMedia.current, _nowPlaying) { live, api ->
+        when {
+            live == null -> api
+            api != null && api.track.equals(live.track, true) && api.artist.equals(live.artist, true) -> live.copy(imageUrl = api.imageUrl, album = live.album ?: api.album)
+            else -> live
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private var infoJob: Job? = null
+
+    private suspend fun watchNowPlaying(creds: Credentials) {
+        combine(shownNowPlaying.map { it?.let { n -> n.artist to n.track } }.distinctUntilChanged(), disabledInfo) { a, b -> a to b }
+            .collectLatest { (key, disabled) ->
+                if (key == null) { _npUi.update { it.copy(info = null, loved = null) }; return@collectLatest }
+                val (artist, track) = key
+                val infoKey = com.scrobblestats.app.data.TrackInfoRepository.keyOf(artist, track)
+                if (_npUi.value.info?.key != infoKey) _npUi.update { it.copy(info = null, loved = null) }
+                if (_npUi.value.expanded) loadTrackInfo(creds, artist, track, InfoField.entries.toSet() - disabled)
+                val loved = container.trackInfo.loved(creds.apiKey, artist, track, creds.username)
+                _npUi.update { if (it.info == null || it.info.key == infoKey) it.copy(loved = loved) else it }
+            }
+    }
+
+    private fun loadTrackInfo(creds: Credentials, artist: String, track: String, enabled: Set<InfoField>) {
+        infoJob?.cancel()
+        infoJob = viewModelScope.launch {
+            runCatching {
+                container.trackInfo.load(artist, track, enabled, creds.apiKey, creds.username) { ui -> _npUi.update { it.copy(info = ui) } }
+            }.onFailure { if (it is CancellationException) throw it; ErrorLog.log("info", "load failed", it) }
+        }
+    }
+
+    fun toggleTrackInfo() {
+        val expanded = !_npUi.value.expanded
+        _npUi.update { it.copy(expanded = expanded) }
+        val np = shownNowPlaying.value ?: return
+        val creds = currentCreds() ?: return
+        if (expanded && _npUi.value.info?.loading != true) loadTrackInfo(creds, np.artist, np.track, InfoField.entries.toSet() - disabledInfo.value)
+    }
+
+    fun control(action: MediaAction) = LiveMedia.control(getApplication(), action)
+
+    fun toggleLove() {
+        val np = shownNowPlaying.value ?: return
+        if (sessionUser.value == null) { _messages.tryEmit(str(R.string.love_needs_session)); return }
+        val target = _npUi.value.loved != true
+        _npUi.update { it.copy(loved = target) }
+        viewModelScope.launch {
+            try {
+                container.scrobbles.love(np.artist, np.track, target)
+                container.trackInfo.setLovedCached(np.artist, np.track, target)
+                _messages.tryEmit(str(if (target) R.string.loved_done else R.string.unloved_done))
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _npUi.update { it.copy(loved = !target) }
+                _messages.tryEmit(str(R.string.love_failed, errors.of(e)))
+            }
+        }
+    }
+
+    fun setInfoField(f: InfoField, on: Boolean) = viewModelScope.launch { settings.setInfoField(f, on) }
+    fun setInfoFields(fields: Collection<InfoField>, on: Boolean) = viewModelScope.launch { settings.setInfoFields(fields, on) }
+
+    // ------------------------------------------------------------------ recently played, search, on this day
+
+    private val _recent = MutableStateFlow(com.scrobblestats.app.ui.screens.RecentUi())
+    val recent: StateFlow<com.scrobblestats.app.ui.screens.RecentUi> = combine(_recent, queue) { r, q ->
+        r.copy(queued = q.filter { it.status == QueuedScrobble.STATUS_PENDING })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, com.scrobblestats.app.ui.screens.RecentUi())
+    private var searchJob: Job? = null
+
+    private suspend fun refreshRecent() {
+        val count = maxOf(RECENT_PAGE, _recent.value.items.size)
+        val items = container.stats.recent(count, 0)
+        val otd = runCatching { container.stats.onThisDay() }.getOrDefault(emptyList())
+        _recent.update { it.copy(items = items, hasMore = items.size >= count, loading = false, onThisDay = otd) }
+    }
+
+    fun loadMoreRecent() {
+        if (_recent.value.loading) return
+        _recent.update { it.copy(loading = true) }
+        viewModelScope.launch {
+            val more = container.stats.recent(RECENT_PAGE, _recent.value.items.size)
+            _recent.update { it.copy(items = it.items + more, hasMore = more.size >= RECENT_PAGE, loading = false) }
+        }
+    }
+
+    fun search(query: String) {
+        _recent.update { it.copy(query = query, results = if (query.trim() == it.results?.query) it.results else null) }
+        searchJob?.cancel()
+        val q = query.trim()
+        if (q.length < 2) return
+        searchJob = viewModelScope.launch {
+            delay(250)
+            val (artists, albums, tracks) = container.stats.search(q)
+            _recent.update { if (it.query.trim() == q) it.copy(results = com.scrobblestats.app.ui.screens.SearchResults(q, artists, albums, tracks)) else it }
+        }
+    }
+
+    // ------------------------------------------------------------------ streaks page & notifications
+
+    private val _streakPage = MutableStateFlow(StreaksUi())
+    val streakPage: StateFlow<StreaksUi> = _streakPage.asStateFlow()
+
+    fun openStreaks() {
+        _streakPage.value = StreaksUi(loading = true)
+        viewModelScope.launch {
+            val d = runCatching { container.stats.streakDetails() }.onFailure { ErrorLog.log("streaks", "failed", it) }.getOrNull()
+            _streakPage.value = StreaksUi(d, loading = false)
+        }
+    }
+
+    fun setStreakReminder(on: Boolean) = viewModelScope.launch {
+        settings.setStreakReminder(on)
+        com.scrobblestats.app.data.Reports.setReminder(getApplication(), on)
+    }
+
+    fun setWeeklyReport(on: Boolean) = viewModelScope.launch {
+        settings.setWeeklyReport(on)
+        com.scrobblestats.app.data.Reports.setWeekly(getApplication(), on)
+    }
+
+    // ------------------------------------------------------------------ friends list
+
+    fun pinFriend(name: String, pinned: Boolean) = viewModelScope.launch { settings.pinFriend(name, pinned) }
+    fun removeFriend(name: String) = viewModelScope.launch { settings.removeFriend(name) }
+
+    // ------------------------------------------------------------------ backup, storage, error log
+
+    fun exportSettings(uri: Uri) = viewModelScope.launch {
+        try {
+            val json = settings.exportSettings().toString()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray()) } ?: error("No output")
+            }
+            _messages.tryEmit(str(R.string.backup_done))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            _messages.tryEmit(str(R.string.backup_failed, errors.of(e)))
+        }
+    }
+
+    fun importSettings(uri: Uri) = viewModelScope.launch {
+        try {
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes().take(512 * 1024).toByteArray().decodeToString() } ?: error("No input")
+            }
+            val n = settings.importSettings(kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)
+            // apply side effects of restored settings
+            val ctx = getApplication<Application>()
+            if (settings.autoSync.first()) SyncWorker.schedule(ctx, settings.syncIntervalHours.first(), replace = true) else SyncWorker.cancel(ctx)
+            com.scrobblestats.app.data.Reports.setReminder(ctx, settings.streakReminder.first())
+            com.scrobblestats.app.data.Reports.setWeekly(ctx, settings.weeklyReport.first())
+            runCatching { WidgetUpdater.update(ctx, fetch = false) }
+            _messages.tryEmit(str(R.string.backup_restored, n))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            _messages.tryEmit(str(R.string.backup_failed, errors.of(e)))
+        }
+    }
+
+    private val _storage = MutableStateFlow<com.scrobblestats.app.data.StorageInfo?>(null)
+    val storage: StateFlow<com.scrobblestats.app.data.StorageInfo?> = _storage.asStateFlow()
+
+    fun loadStorage() = viewModelScope.launch { _storage.value = runCatching { container.storage.info() }.getOrNull() }
+
+    fun clearCache() = viewModelScope.launch {
+        container.storage.clearCaches()
+        _tags.value = emptyMap(); _genre.value = emptyMap()
+        _npUi.update { it.copy(info = null) }
+        _messages.tryEmit(str(R.string.storage_cleared))
+        loadStorage()
+    }
+
+    private val _errorLog = MutableStateFlow("")
+    val errorLog: StateFlow<String> = _errorLog.asStateFlow()
+    fun loadErrorLog() = viewModelScope.launch { _errorLog.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ErrorLog.read() } }
+    fun clearErrorLog() = viewModelScope.launch { ErrorLog.clear(); _errorLog.value = ""; loadStorage() }
+
+    // Declared last: every property above is initialised before the session starts.
+    init {
+        viewModelScope.launch {
+            auth.collectLatest { state ->
+                sessionJob?.cancel()
+                if (state is AuthState.LoggedIn) sessionJob = launch { runSession(state.creds) }
+                else { _profile.value = null; _stats.value = emptyMap(); _nowPlaying.value = null }
+            }
+        }
+    }
+
+    companion object {
+        const val RECENT_PAGE = 100
     }
 }

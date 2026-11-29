@@ -134,13 +134,15 @@ fun PeriodChips(
     modifier: Modifier = Modifier,
     custom: Pair<Long, Long>? = null,
     onCustom: (() -> Unit)? = null,
+    /** Periods the user chose to show (settings); the selected one always stays visible. */
+    visible: Set<Period> = Period.entries.toSet(),
 ) {
     val accent = LocalAccent.current
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Period.entries.filter { it != Period.CUSTOM || onCustom != null }.forEach { p ->
+        Period.entries.filter { (it != Period.CUSTOM || onCustom != null) && (it in visible || it == selected) }.forEach { p ->
             val isSel = p == selected
             FilterChip(
                 selected = isSel,

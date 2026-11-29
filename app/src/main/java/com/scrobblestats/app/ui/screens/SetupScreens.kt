@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -160,9 +161,9 @@ fun SetupScreen(
             Button(
                 onClick = { onLogin(user, key, secret.ifBlank { null }, password.ifBlank { null }) },
                 enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Amoled.OnAccent),
             ) {
-                if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
+                if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Amoled.OnAccent, strokeWidth = 2.dp)
                 else Text(stringResource(R.string.setup_connect_button), fontWeight = FontWeight.Bold)
             }
         }
@@ -193,6 +194,14 @@ fun SettingsScreen(
     onCompleteWebAuth: () -> Unit,
     onDisconnect: () -> Unit,
     onLogout: () -> Unit,
+    /** Extra content in the sync card (interval). */
+    syncExtra: @Composable ColumnScope.() -> Unit = {},
+    /** Extra content in the appearance card (light mode, time ranges). */
+    appearanceExtra: @Composable ColumnScope.() -> Unit = {},
+    /** Cards below the sync card (scrobbling, song infos, notifications). */
+    afterSync: @Composable () -> Unit = {},
+    /** Cards above "privacy" (backup, storage). */
+    beforePrivacy: @Composable () -> Unit = {},
 ) {
     val color = LocalAccent.current
     var secret by rememberSaveable { mutableStateOf("") }
@@ -224,12 +233,13 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_auto_sync), color = Amoled.TextPrimary)
                     Text(stringResource(R.string.settings_auto_sync_sub), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(autoSync, onAutoSync, colors = SwitchDefaults.colors(checkedTrackColor = color, checkedThumbColor = Color.Black))
+                Switch(autoSync, onAutoSync, colors = SwitchDefaults.colors(checkedTrackColor = color, checkedThumbColor = Amoled.OnAccent))
             }
             Spacer(Modifier.height(8.dp))
+            syncExtra()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onSyncNow, Modifier.weight(1f), enabled = !sync.running, shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.Black)) { Text(stringResource(R.string.sync_now)) }
+                    colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Amoled.OnAccent)) { Text(stringResource(R.string.sync_now)) }
                 OutlinedButton(onResetData, Modifier.weight(1f), enabled = !sync.running, shape = RoundedCornerShape(12.dp)) {
                     Text(stringResource(R.string.sync_rebuild), color = color)
                 }
@@ -251,7 +261,10 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(10.dp))
             ColorGrid(accent, onAccent)
+            appearanceExtra()
         }
+
+        afterSync()
 
         AppCard {
             SectionTitle(stringResource(R.string.settings_data), stringResource(R.string.settings_data_sub))
@@ -296,7 +309,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button({ onMobileLogin(secret, password); password = "" }, Modifier.weight(1f), enabled = !session.busy && password.isNotEmpty(),
-                        shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.Black)) {
+                        shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Amoled.OnAccent)) {
                         Text(stringResource(R.string.session_mobile_login))
                     }
                     OutlinedButton({ onWebAuth(secret) }, Modifier.weight(1f), enabled = !session.busy, shape = RoundedCornerShape(12.dp)) {
@@ -311,6 +324,8 @@ fun SettingsScreen(
             session.message?.let { Text(it, color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall) }
             session.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
+
+        beforePrivacy()
 
         AppCard {
             SectionTitle(stringResource(R.string.settings_privacy))
@@ -412,11 +427,11 @@ private fun ColorGrid(selected: AccentScheme, onSelect: (AccentScheme) -> Unit) 
                 row.forEach { a ->
                     val sel = a == selected
                     val name = stringResource(a.labelRes)
-                    val c = Color(a.argb)
+                    val c = Color(if (Amoled.isLight) a.lightArgb else a.argb)
                     Box(
                         Modifier.size(48.dp)
                             .clip(CircleShape)
-                            .then(if (sel) Modifier.border(3.dp, Color.White, CircleShape) else Modifier.border(1.dp, Amoled.Outline, CircleShape))
+                            .then(if (sel) Modifier.border(3.dp, Amoled.TextPrimary, CircleShape) else Modifier.border(1.dp, Amoled.Outline, CircleShape))
                             .padding(if (sel) 6.dp else 4.dp)
                             .clip(CircleShape)
                             .background(c)

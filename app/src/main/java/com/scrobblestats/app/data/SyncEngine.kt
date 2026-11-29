@@ -64,11 +64,8 @@ class SyncEngine(
     companion object {
         const val WINDOWS = 8
         const val PARALLEL = 4
-        /** Minimum time between two Last.fm requests: stays below the allowed ~5 per second. */
-        const val MIN_REQUEST_INTERVAL_MS = 220L
     }
 
-    private val limiter = RateLimiter(MIN_REQUEST_INTERVAL_MS)
     private val mutex = Mutex()
     private val _status = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
@@ -145,8 +142,7 @@ class SyncEngine(
         var wait = 1_500L
         repeat(4) { attempt ->
             try {
-                limiter.acquire()
-                return block()
+                return block() // spacing between requests: LastFmClient's rate limiter
             } catch (c: CancellationException) {
                 throw c
             } catch (e: LastFmException) {
@@ -156,7 +152,6 @@ class SyncEngine(
             }
             delay(wait); wait *= 2
         }
-        limiter.acquire()
         return block()
     }
 
@@ -256,15 +251,3 @@ internal fun decodePlan(json: String): List<SyncEngine.Window>? = runCatching {
         SyncEngine.Window(l("from"), l("upper"), l("cursor"), (o.getValue("done") as kotlinx.serialization.json.JsonPrimitive).content.toBoolean())
     }
 }.getOrNull()
-
-/** Spaces request starts at least [intervalMs] apart, shared by all parallel workers. */
-class RateLimiter(private val intervalMs: Long) {
-    private val lock = Mutex()
-    private var last = 0L
-
-    suspend fun acquire() = lock.withLock {
-        val wait = last + intervalMs - System.currentTimeMillis()
-        if (wait > 0) delay(wait)
-        last = System.currentTimeMillis()
-    }
-}

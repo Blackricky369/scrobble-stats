@@ -9,7 +9,9 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.scrobblestats.app.data.Reports
 import com.scrobblestats.app.data.SyncWorker
+import com.scrobblestats.app.scrobble.ScrobbleWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,14 +26,28 @@ class ScrobbleStatsApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        ErrorLog.init(this)
         container = AppContainer(this)
         SyncWorker.ensureChannel(this)
+        Reports.ensureChannel(this)
         if (com.scrobblestats.app.widget.WidgetUpdater.hasWidgets(this)) com.scrobblestats.app.widget.WidgetUpdater.schedule(this)
         appScope.launch {
-            if (container.settings.currentCredentials() != null && container.settings.autoSync.first()) {
-                SyncWorker.schedule(this@ScrobbleStatsApp)
+            val settings = container.settings
+            if (settings.currentCredentials() != null && settings.autoSync.first()) {
+                SyncWorker.schedule(this@ScrobbleStatsApp, settings.syncIntervalHours.first())
             }
+            // scrobbles recorded before a restart / without network are sent as soon as possible
+            if (container.database.queueDao().count() > 0) ScrobbleWorker.enqueue(this@ScrobbleStatsApp, delaySec = 5)
+            dailyCleanUp()
         }
+    }
+
+    private suspend fun dailyCleanUp() {
+        val prefs = getSharedPreferences("ui", MODE_PRIVATE)
+        val last = prefs.getLong("last_cleanup", 0L)
+        if (System.currentTimeMillis() - last < 86_400_000L) return
+        container.storage.cleanUp()
+        prefs.edit().putLong("last_cleanup", System.currentTimeMillis()).apply()
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -42,3 +58,4 @@ class ScrobbleStatsApp : Application(), SingletonImageLoader.Factory {
             .crossfade(true)
             .build()
 }
+

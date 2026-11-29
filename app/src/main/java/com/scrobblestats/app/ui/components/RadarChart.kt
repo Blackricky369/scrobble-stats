@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -32,6 +34,9 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Pure – unit tested. Tapping the selected axis again clears the selection. */
+fun nextSelection(selected: Int?, tapped: Int): Int? = if (tapped == selected) null else tapped
+
 /**
  * Radar ("spider") chart with one axis per label. [primary] is drawn filled in [primaryColor],
  * [secondary] (e.g. the average) as a grey outline underneath. Values are shares (0..1).
@@ -52,6 +57,10 @@ fun RadarChart(
     val grow = remember(primary, secondary) { Animatable(0f) }
     LaunchedEffect(primary, secondary) { grow.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) }
     val n = labels.size
+    // The tap handler lives as long as the chart; read the *current* selection, otherwise a second
+    // tap on the same axis compared against the stale value and could never deselect it.
+    val currentSelected by rememberUpdatedState(selected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
     // scale to the next 10 % above the largest value so both shapes stay readable
     val maxValue = (ceil((listOf(primary, secondary.orEmpty()).flatten().maxOrNull() ?: 0.1) * 10) / 10).coerceIn(0.1, 1.0)
 
@@ -64,7 +73,7 @@ fun RadarChart(
                     var a = atan2(p.y - c.y, p.x - c.x) + PI / 2
                     if (a < 0) a += 2 * PI
                     val idx = ((a / (2 * PI) * n) + 0.5).toInt() % n
-                    onSelect(if (idx == selected) null else idx)
+                    currentOnSelect(nextSelection(currentSelected, idx))
                 }
             }
     ) {

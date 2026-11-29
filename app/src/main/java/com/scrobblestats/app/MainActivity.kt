@@ -78,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -107,22 +108,57 @@ import com.scrobblestats.app.ui.screens.syncPhaseText
 import com.scrobblestats.app.ui.theme.Amoled
 import com.scrobblestats.app.ui.theme.LocalAccent
 import com.scrobblestats.app.ui.theme.ScrobbleTheme
+import com.scrobblestats.app.domain.SavedFriend
+import com.scrobblestats.app.ui.components.NowPlayingActions
+import com.scrobblestats.app.ui.components.NowPlayingCard
+import com.scrobblestats.app.ui.screens.AppearanceExtras
+import com.scrobblestats.app.ui.screens.BackupCard
+import com.scrobblestats.app.ui.screens.ErrorLogScreen
+import com.scrobblestats.app.ui.screens.InfoFieldsCard
+import com.scrobblestats.app.ui.screens.InfoFieldsScreen
+import com.scrobblestats.app.ui.screens.NotificationsCard
+import com.scrobblestats.app.ui.screens.PlayersScreen
+import com.scrobblestats.app.ui.screens.QueueScreen
+import com.scrobblestats.app.ui.screens.RecentScreen
+import com.scrobblestats.app.ui.screens.ScrobbleCard
+import com.scrobblestats.app.ui.screens.StorageCard
+import com.scrobblestats.app.ui.screens.StreaksScreen
+import com.scrobblestats.app.ui.screens.SyncIntervalRow
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import java.time.LocalDate
 import java.time.ZoneOffset
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    private fun applySystemBars(light: Boolean) {
+        val t = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            statusBarStyle = if (light) SystemBarStyle.light(t, t) else SystemBarStyle.dark(t),
+            navigationBarStyle = if (light) SystemBarStyle.light(t, t) else SystemBarStyle.dark(t),
         )
+        // window background shows briefly during transitions – match the theme
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable((if (light) com.scrobblestats.app.ui.theme.LightPalette else com.scrobblestats.app.ui.theme.DarkPalette).background.toArgb()))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // read synchronously so the first frame already has the right theme
+        val lightAtStart = getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean("light_mode", false)
+        Amoled.use(lightAtStart)
+        applySystemBars(lightAtStart)
         super.onCreate(savedInstanceState)
         handleAuthCallback(intent)
         setContent {
             val accent by vm.accent.collectAsStateWithLifecycle()
-            ScrobbleTheme(accent) {
+            val light by vm.lightMode.collectAsStateWithLifecycle()
+            LaunchedEffect(light) { applySystemBars(light) }
+            ScrobbleTheme(accent, light) {
                 LaunchedEffect(Unit) {
                     vm.openUrl.collect { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } }
                 }
@@ -144,12 +180,19 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val labelRes: Int, val icon: ImageVector) {
+private enum class Tab(val labelRes: Int, val icon: ImageVector?, val iconRes: Int? = null) {
     OVERVIEW(R.string.tab_overview, Icons.Filled.Home),
     ANALYSIS(R.string.tab_analysis, Icons.Filled.DateRange),
     RANKINGS(R.string.tab_rankings, Icons.AutoMirrored.Filled.List),
-    SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
+    RECENT(R.string.tab_recent, null, R.drawable.ic_history),
+    SETTINGS(R.string.tab_settings, Icons.Filled.Settings);
+
+    /** Tabs that show statistics of the selected period. */
+    val usesPeriod: Boolean get() = this == OVERVIEW || this == ANALYSIS || this == RANKINGS
 }
+
+/** Full-screen pages opened from the tabs. */
+private enum class Sub { STREAKS, QUEUE, PLAYERS, INFO_FIELDS, ERROR_LOG }
 
 @Composable
 private fun Root(vm: MainViewModel) {
@@ -193,10 +236,54 @@ private fun LoggedIn(vm: MainViewModel, username: String) {
     val period by vm.period.collectAsStateWithLifecycle()
     val custom by vm.custom.collectAsStateWithLifecycle()
     var showReview by rememberSaveable { mutableStateOf(false) }
+    var sub by rememberSaveable { mutableStateOf<Sub?>(null) }
     val openItem: (RankedItem) -> Unit = { vm.openDetail(it.kind, it.name, it.subtitle) }
+    val openSub: (Sub) -> Unit = { s ->
+        sub = s
+        when (s) {
+            Sub.STREAKS -> vm.openStreaks()
+            Sub.ERROR_LOG -> vm.loadErrorLog()
+            else -> {}
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
-        MainScaffold(vm, username, onOpenItem = openItem, onOpenReview = { showReview = true; vm.openReview() })
+        MainScaffold(vm, username, onOpenItem = openItem, onOpenReview = { showReview = true; vm.openReview() }, onOpenSub = openSub)
+
+        Overlay(sub != null) {
+            val context = LocalContext.current
+            BackHandler { sub = null }
+            when (sub) {
+                Sub.STREAKS -> {
+                    val ui by vm.streakPage.collectAsStateWithLifecycle()
+                    val reminder by vm.streakReminder.collectAsStateWithLifecycle()
+                    StreaksScreen(ui, reminder, { vm.setStreakReminder(it) }, onBack = { sub = null }, onOpenItem = openItem)
+                }
+                Sub.QUEUE -> {
+                    val items by vm.queue.collectAsStateWithLifecycle()
+                    val scrobble by vm.scrobbleUi.collectAsStateWithLifecycle()
+                    QueueScreen(items, scrobble.status, onBack = { sub = null }, onSendNow = vm::sendQueueNow,
+                        onSave = { vm.saveQueued(it) }, onDelete = { vm.deleteQueued(it) })
+                }
+                Sub.PLAYERS -> {
+                    val scrobble by vm.scrobbleUi.collectAsStateWithLifecycle()
+                    PlayersScreen(scrobble.players, onBack = { sub = null }, onToggle = { p, a -> vm.setPlayerAllowed(p, a) }, onForget = { vm.forgetPlayer(it) })
+                }
+                Sub.INFO_FIELDS -> {
+                    val disabled by vm.disabledInfo.collectAsStateWithLifecycle()
+                    InfoFieldsScreen(disabled, onBack = { sub = null }, onToggle = { f, on -> vm.setInfoField(f, on) }, onMany = { f, on -> vm.setInfoFields(f, on) })
+                }
+                Sub.ERROR_LOG -> {
+                    val text by vm.errorLog.collectAsStateWithLifecycle()
+                    ErrorLogScreen(text, onBack = { sub = null }, onClear = { vm.clearErrorLog() }, onShare = {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.takeLast(100_000))
+                            .putExtra(Intent.EXTRA_SUBJECT, "Scrobble Stats " + BuildConfig.VERSION_NAME + " – error log")
+                        runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                    })
+                }
+                null -> {}
+            }
+        }
 
         Overlay(showReview) {
             BackHandler { showReview = false }
@@ -230,15 +317,15 @@ private fun Overlay(visible: Boolean, content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (RankedItem) -> Unit, onOpenReview: () -> Unit) {
+private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (RankedItem) -> Unit, onOpenReview: () -> Unit, onOpenSub: (Sub) -> Unit) {
     val accentColor = LocalAccent.current
     val accent by vm.accent.collectAsStateWithLifecycle()
     val period by vm.period.collectAsStateWithLifecycle()
     val custom by vm.custom.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
-    val apiNowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
-    val liveNowPlaying by com.scrobblestats.app.widget.LiveMedia.current.collectAsStateWithLifecycle()
-    val nowPlaying = liveNowPlaying ?: apiNowPlaying
+    val nowPlaying by vm.shownNowPlaying.collectAsStateWithLifecycle()
+    val npUi by vm.npUi.collectAsStateWithLifecycle()
+    val visiblePeriods by vm.visiblePeriods.collectAsStateWithLifecycle()
     val statsMap by vm.stats.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
@@ -259,6 +346,12 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
     }
     val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.JSON.mime)) { uri ->
         uri?.let { vm.export(it, ExportFormat.JSON) }
+    }
+    val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { vm.exportSettings(it) }
+    }
+    val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { vm.importSettings(it) }
     }
 
     LaunchedEffect(error) { error?.let { snackbar.showSnackbar(it); vm.dismissError() } }
@@ -285,7 +378,7 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Amoled.Background, titleContentColor = Amoled.TextPrimary),
                 )
-                if (current != Tab.SETTINGS) PeriodChips(period, vm::selectPeriod, custom = custom, onCustom = { showRangePicker = true })
+                if (current.usesPeriod) PeriodChips(period, vm::selectPeriod, custom = custom, onCustom = { showRangePicker = true }, visible = visiblePeriods)
                 SyncBar(sync, loading && stats != null)
                 HorizontalDivider(color = Amoled.Outline)
             }
@@ -296,7 +389,11 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
                     val label = stringResource(t.labelRes)
                     NavigationBarItem(
                         selected = tab == i, onClick = { tab = i },
-                        icon = { Icon(t.icon, contentDescription = null) }, label = { Text(label, maxLines = 1) },
+                        icon = {
+                            if (t.icon != null) Icon(t.icon, contentDescription = null)
+                            else Icon(painterResource(t.iconRes!!), contentDescription = null)
+                        },
+                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = accentColor, selectedTextColor = accentColor,
                             indicatorColor = accentColor.copy(alpha = 0.14f),
@@ -320,7 +417,7 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
                 )
             },
         ) {
-            if (stats == null && current != Tab.SETTINGS) {
+            if (stats == null && current.usesPeriod) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = accentColor)
@@ -331,7 +428,21 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
             } else {
                 AnimatedContent(current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
                     when (t) {
-                        Tab.OVERVIEW -> OverviewScreen(username, profile, nowPlaying, period, custom, stats, onOpenItem, onOpenReview, streaks = streaks)
+                        Tab.OVERVIEW -> OverviewScreen(
+                            username, profile, nowPlaying, period, custom, stats, onOpenItem, onOpenReview, streaks = streaks,
+                            nowPlayingSlot = {
+                                NowPlayingCard(nowPlaying, npUi, NowPlayingActions(
+                                    onControl = vm::control, onLove = vm::toggleLove, onToggleInfo = vm::toggleTrackInfo,
+                                    onConfigureInfo = { onOpenSub(Sub.INFO_FIELDS) },
+                                    onOpenTrack = { nowPlaying?.let { vm.openDetail(com.scrobblestats.app.domain.ItemKind.TRACK, it.track, it.artist) } },
+                                ))
+                            },
+                            onOpenStreaks = { onOpenSub(Sub.STREAKS) },
+                        )
+                        Tab.RECENT -> {
+                            val recent by vm.recent.collectAsStateWithLifecycle()
+                            RecentScreen(recent, vm::search, vm::loadMoreRecent, onOpenItem, onOpenQueue = { onOpenSub(Sub.QUEUE) })
+                        }
                         Tab.ANALYSIS -> AnalysisScreen(period, custom, stats, tagsMap[period], onOpenItem, genreMap[period], vm::setGenreScope)
                         Tab.RANKINGS -> RankingsScreen(stats, onOpenItem)
                         Tab.SETTINGS -> {
@@ -340,6 +451,14 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
                             val hasSecret by vm.hasApiSecret.collectAsStateWithLifecycle()
                             val session by vm.session.collectAsStateWithLifecycle()
                             val language by vm.language.collectAsStateWithLifecycle()
+                            val light by vm.lightMode.collectAsStateWithLifecycle()
+                            val interval by vm.syncInterval.collectAsStateWithLifecycle()
+                            val scrobble by vm.scrobbleUi.collectAsStateWithLifecycle()
+                            val disabledInfo by vm.disabledInfo.collectAsStateWithLifecycle()
+                            val reminder by vm.streakReminder.collectAsStateWithLifecycle()
+                            val weekly by vm.weeklyReport.collectAsStateWithLifecycle()
+                            val storage by vm.storage.collectAsStateWithLifecycle()
+                            LaunchedEffect(Unit) { vm.loadStorage() }
                             SettingsScreen(
                                 username, sync, autoSync, sessionUser, hasSecret, session, accent, language,
                                 onAccent = { vm.setAccent(it) }, onLanguage = vm::setLanguage, onAutoSync = { vm.setAutoSync(it) },
@@ -351,6 +470,23 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
                                 onMobileLogin = vm::mobileLogin, onWebAuth = vm::startWebAuth,
                                 onCompleteWebAuth = { vm.completeWebAuth() }, onDisconnect = { vm.disconnectSession() },
                                 onLogout = { vm.logout() },
+                                syncExtra = { SyncIntervalRow(interval, autoSync) { vm.setSyncInterval(it) } },
+                                appearanceExtra = { AppearanceExtras(light, { vm.setLightMode(it) }, visiblePeriods) { vm.togglePeriod(it) } },
+                                afterSync = {
+                                    ScrobbleCard(
+                                        scrobble, onEnabled = { vm.setScrobbleEnabled(it) }, onAutoCorrect = { vm.setAutoCorrect(it) },
+                                        onOpenPlayers = { onOpenSub(Sub.PLAYERS) }, onOpenQueue = { onOpenSub(Sub.QUEUE) },
+                                    )
+                                    InfoFieldsCard(disabledInfo) { onOpenSub(Sub.INFO_FIELDS) }
+                                    NotificationsCard(reminder, weekly, { vm.setStreakReminder(it) }, { vm.setWeeklyReport(it) })
+                                },
+                                beforePrivacy = {
+                                    BackupCard(
+                                        onExport = { backupExport.launch("scrobblestats-settings-${LocalDate.now()}.json") },
+                                        onImport = { backupImport.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                    )
+                                    StorageCard(storage, onClear = { vm.clearCache() }, onOpenLog = { onOpenSub(Sub.ERROR_LOG) })
+                                },
                             )
                         }
                     }
@@ -364,10 +500,16 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
         onDismiss = { showRangePicker = false },
         onConfirm = { start, end -> showRangePicker = false; vm.setCustomRange(start, end) },
     )
-    if (showFriendDialog) FriendDialog(
-        onDismiss = { showFriendDialog = false },
-        onConfirm = { showFriendDialog = false; vm.openFriend(it) },
-    )
+    if (showFriendDialog) {
+        val friends by vm.friends.collectAsStateWithLifecycle()
+        FriendDialog(
+            friends = friends,
+            onDismiss = { showFriendDialog = false },
+            onConfirm = { showFriendDialog = false; vm.openFriend(it) },
+            onPin = { n, p -> vm.pinFriend(n, p) },
+            onRemove = { vm.removeFriend(it) },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -399,7 +541,7 @@ private fun RangePickerDialog(initial: Pair<Long, Long>?, onDismiss: () -> Unit,
             title = { Text(stringResource(R.string.range_title), Modifier.padding(start = 24.dp, top = 16.dp), color = Amoled.TextSecondary) },
             colors = DatePickerDefaults.colors(
                 containerColor = Amoled.CardRaised,
-                selectedDayContainerColor = accent, selectedDayContentColor = Color.Black,
+                selectedDayContainerColor = accent, selectedDayContentColor = Amoled.OnAccent,
                 dayInSelectionRangeContainerColor = accent.copy(alpha = 0.22f), todayDateBorderColor = accent,
             ),
         )
@@ -407,7 +549,13 @@ private fun RangePickerDialog(initial: Pair<Long, Long>?, onDismiss: () -> Unit,
 }
 
 @Composable
-private fun FriendDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun FriendDialog(
+    friends: List<SavedFriend>,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+    onPin: (String, Boolean) -> Unit,
+    onRemove: (String) -> Unit,
+) {
     var name by rememberSaveable { mutableStateOf("") }
     val accent = LocalAccent.current
     AlertDialog(
@@ -415,13 +563,33 @@ private fun FriendDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
         containerColor = Amoled.CardRaised,
         title = { Text(stringResource(R.string.friend_open)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.friend_explain), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     name, { name = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(R.string.setup_username)) }, shape = RoundedCornerShape(14.dp), colors = appFieldColors(),
                 )
+                if (friends.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(stringResource(R.string.friend_recent), color = accent, style = MaterialTheme.typography.labelLarge)
+                    friends.sortedWith(compareByDescending<SavedFriend> { it.pinned }.thenByDescending { it.lastUsed }).forEach { f ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.show)) { onConfirm(f.name) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text((if (f.pinned) "★ " else "") + f.name, color = Amoled.TextPrimary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            IconButton({ onPin(f.name, !f.pinned) }) {
+                                Icon(
+                                    Icons.Filled.Star,
+                                    stringResource(if (f.pinned) R.string.friend_unpin else R.string.friend_pin),
+                                    tint = if (f.pinned) accent else Amoled.TextSecondary,
+                                )
+                            }
+                            IconButton({ onRemove(f.name) }) { Icon(Icons.Filled.Delete, stringResource(R.string.friend_delete), tint = Amoled.TextMuted) }
+                        }
+                    }
+                }
             }
         },
         confirmButton = { TextButton({ onConfirm(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.show), color = accent) } },

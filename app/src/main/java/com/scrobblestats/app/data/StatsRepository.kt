@@ -293,6 +293,78 @@ class StatsRepository(
         )
     }
 
+    // ---------------------------------------------------------------- 1.4: on this day, streak page, weekly report
+
+    /** Scrobbles on today's calendar date in every earlier year with data. */
+    suspend fun onThisDay(today: LocalDate = LocalDate.now(zone)): List<com.scrobblestats.app.domain.OnThisDay> {
+        val oldest = dao.oldestUts() ?: return emptyList()
+        val firstYear = Instant.ofEpochSecond(oldest).atZone(zone).year
+        return (1..(today.year - firstYear)).mapNotNull { ago ->
+            val day = runCatching { today.minusYears(ago.toLong()) }.getOrNull() ?: return@mapNotNull null
+            val from = day.atStartOfDay(zone).toEpochSecond()
+            val to = day.plusDays(1).atStartOfDay(zone).toEpochSecond()
+            val count = dao.countBetween(from, to)
+            if (count == 0L) null
+            else com.scrobblestats.app.domain.OnThisDay(ago, from, count, dao.topTracks(from, to, 3).map { it.toRanked(ItemKind.TRACK) })
+        }
+    }
+
+    /** Everything for the streaks & milestones page. */
+    suspend fun streakDetails(): com.scrobblestats.app.domain.StreakDetails? {
+        val s = streaks() ?: return null
+        val today = LocalDate.now(zone)
+        val perDay = dao.perDay(0, System.currentTimeMillis() / 1000 + 1)
+            .mapNotNull { r -> runCatching { LocalDate.parse(r.k) to r.c }.getOrNull() }.toMap()
+        val start = today.minusWeeks(52).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val days = generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }
+            .map { com.scrobblestats.app.domain.DayCount(it, perDay[it] ?: 0) }.toList()
+        val last30 = (0 until 30).sumOf { perDay[today.minusDays(it.toLong())] ?: 0 }
+        val avg = last30 / 30.0
+        val upcoming = MILESTONES.filter { it > s.total }.take(3).map { n ->
+            val remaining = n - s.total
+            val eta = if (avg > 0) System.currentTimeMillis() / 1000 + (remaining / avg * 86_400).toLong() else null
+            com.scrobblestats.app.domain.MilestoneForecast(n, remaining, eta)
+        }
+        val hours = hours(dao.perHour(0, System.currentTimeMillis() / 1000 + 1))
+        val night = (0..4).sumOf { hours[it] }.toLong()
+        val artistsTotal = dao.distinctArtistsTotal()
+        val badges = badges(s.longest, s.total, artistsTotal, night, perDay.values.maxOrNull()?.toLong() ?: 0L)
+        val artistStreaks = artistStreaks(dao.artistDays(ARTIST_STREAK_ARTISTS).map { it.artist to it.d }, today).take(10)
+        return com.scrobblestats.app.domain.StreakDetails(s, days, avg, upcoming, badges, artistStreaks)
+    }
+
+    /** Monday–Sunday week containing [day] compared to the week before. */
+    suspend fun weekReport(day: LocalDate = LocalDate.now(zone)): com.scrobblestats.app.domain.WeekReport {
+        val monday = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val from = monday.atStartOfDay(zone).toEpochSecond()
+        val to = monday.plusWeeks(1).atStartOfDay(zone).toEpochSecond()
+        val prevFrom = monday.minusWeeks(1).atStartOfDay(zone).toEpochSecond()
+        val top = dao.topTracks(from, to, 1).firstOrNull()
+        return com.scrobblestats.app.domain.WeekReport(
+            scrobbles = dao.countBetween(from, to),
+            previous = dao.countBetween(prevFrom, from),
+            topArtist = dao.topArtists(from, to, 1).firstOrNull()?.name,
+            topTrack = top?.name, topTrackArtist = top?.sub,
+            newArtists = if (settings.currentMarkers().fullHistory) dao.newArtistsBetween(from, to) else 0,
+            activeDays = dao.perDay(from, to).size,
+        )
+    }
+
+    suspend fun recent(limit: Int, offset: Int) = dao.recent(limit, offset)
+
+    /** Search in the whole local history (artist, album, track). */
+    suspend fun search(query: String): Triple<List<RankedItem>, List<RankedItem>, List<RankedItem>> {
+        val q = query.trim()
+        if (q.length < 2) return Triple(emptyList(), emptyList(), emptyList())
+        val pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        fun com.scrobblestats.app.data.local.SearchHit.ranked(kind: ItemKind) = RankedItem(kind, name, sub, plays, image?.takeIf { it.isNotBlank() })
+        return Triple(
+            dao.searchArtists(pattern, 10).map { it.ranked(ItemKind.ARTIST) },
+            dao.searchAlbums(pattern, 10).map { it.ranked(ItemKind.ALBUM) },
+            dao.searchTracks(pattern, 50).map { it.ranked(ItemKind.TRACK) },
+        )
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** Days in the range, capped to the account age so young accounts get a fair average. */
@@ -360,6 +432,32 @@ class StatsRepository(
     private fun NameCount.toRanked(kind: ItemKind) = RankedItem(kind, name, sub, plays, image?.takeIf { it.isNotBlank() })
 
     companion object {
+        private const val ARTIST_STREAK_ARTISTS = 300
+
+        val STREAK_BADGES = listOf(7L, 30L, 100L, 365L)
+        val SCROBBLE_BADGES = listOf(1_000L, 10_000L, 100_000L)
+        val ARTIST_BADGES = listOf(100L, 1_000L)
+
+        /** Pure – unit tested. Achievements; [nightPlays] = plays between 0 and 5 o'clock, [bestDay] = most plays on one day. */
+        fun badges(longest: Int, total: Long, artists: Long, nightPlays: Long, bestDay: Long): List<com.scrobblestats.app.domain.Badge> {
+            val b = ArrayList<com.scrobblestats.app.domain.Badge>()
+            STREAK_BADGES.forEach { b += com.scrobblestats.app.domain.Badge(com.scrobblestats.app.domain.BadgeKind.STREAK, it, longest >= it, longest.toLong()) }
+            SCROBBLE_BADGES.forEach { b += com.scrobblestats.app.domain.Badge(com.scrobblestats.app.domain.BadgeKind.SCROBBLES, it, total >= it, total) }
+            ARTIST_BADGES.forEach { b += com.scrobblestats.app.domain.Badge(com.scrobblestats.app.domain.BadgeKind.ARTISTS, it, artists >= it, artists) }
+            b += com.scrobblestats.app.domain.Badge(com.scrobblestats.app.domain.BadgeKind.NIGHT, 100, nightPlays >= 100, nightPlays)
+            b += com.scrobblestats.app.domain.Badge(com.scrobblestats.app.domain.BadgeKind.DAY, 100, bestDay >= 100, bestDay)
+            return b
+        }
+
+        /** Pure – unit tested. [rows] = (artist, ISO date) sorted by artist, date. Sorted by longest streak. */
+        fun artistStreaks(rows: List<Pair<String, String>>, today: LocalDate): List<com.scrobblestats.app.domain.ArtistStreak> =
+            rows.groupBy({ it.first }, { it.second }).mapNotNull { (artist, dates) ->
+                val set = dates.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSortedSet()
+                if (set.isEmpty()) return@mapNotNull null
+                val (current, longest, end) = streakStats(set, today)
+                com.scrobblestats.app.domain.ArtistStreak(artist, longest, current, end)
+            }.filter { it.longest >= 2 }.sortedWith(compareByDescending<com.scrobblestats.app.domain.ArtistStreak> { it.longest }.thenByDescending { it.current })
+
         val MILESTONES = listOf(1L, 100, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000)
 
         /** Pure – unit tested. Returns (current streak, longest streak, last day of the longest). */

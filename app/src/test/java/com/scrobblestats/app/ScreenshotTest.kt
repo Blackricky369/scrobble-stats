@@ -46,6 +46,8 @@ import com.scrobblestats.app.ui.screens.RankingsScreen
 import com.scrobblestats.app.ui.screens.ReviewScreen
 import com.scrobblestats.app.ui.screens.SettingsScreen
 import com.scrobblestats.app.ui.screens.SetupScreen
+import com.scrobblestats.app.ui.screens.SyncIntervalRow
+import com.scrobblestats.app.ui.screens.AppearanceExtras
 import com.scrobblestats.app.ui.theme.Amoled
 import com.scrobblestats.app.ui.theme.ScrobbleTheme
 import kotlinx.coroutines.runBlocking
@@ -76,6 +78,10 @@ class ScreenshotTest {
         private var genreUi: com.scrobblestats.app.domain.GenreUi? = null
         private var compat: com.scrobblestats.app.domain.Compatibility? = null
         private var streaks: com.scrobblestats.app.domain.Streaks? = null
+        private var streakDetails: com.scrobblestats.app.domain.StreakDetails? = null
+        private var recentItems: List<com.scrobblestats.app.data.local.ScrobbleEntity> = emptyList()
+        private var onThisDay: List<com.scrobblestats.app.domain.OnThisDay> = emptyList()
+        private var searchResult: com.scrobblestats.app.ui.screens.SearchResults? = null
     }
 
     private val creds get() = TestCreds.require()
@@ -107,6 +113,14 @@ class ScreenshotTest {
         }
         streaks = repo.streaks()
         println("streaks: $streaks")
+        streakDetails = repo.streakDetails()
+        println("streak details: badges=${streakDetails?.badges} artistStreaks=${streakDetails?.artistStreaks?.take(3)} upcoming=${streakDetails?.upcoming}")
+        recentItems = repo.recent(60, 0)
+        onThisDay = repo.onThisDay()
+        println("on this day: ${onThisDay.map { it.yearsAgo to it.scrobbles }}")
+        val q = all.topArtists.first().name.take(4)
+        val (sa, sb, st) = repo.search(q)
+        searchResult = com.scrobblestats.app.ui.screens.SearchResults(q, sa, sb, st)
         val r = repo.yearReview(LocalDate.now().year)
         review = r.copy(topArtists = r.topArtists.take(5), topGenres = cloud!!.words.take(5).map { it.label })
         // Download cover art up front: Coil can't fetch over the network inside the frozen test clock.
@@ -128,12 +142,13 @@ class ScreenshotTest {
         coil3.SingletonImageLoader.setUnsafe(loader)
     }
 
-    private fun shot(name: String, locale: Locale, accent: AccentScheme = AccentScheme.NEON_BLUE, content: @Composable () -> Unit) {
+    private fun shot(name: String, locale: Locale, accent: AccentScheme = AccentScheme.NEON_BLUE, light: Boolean = false, content: @Composable () -> Unit) {
         Locale.setDefault(locale)
         installCoverLoader()
+        Amoled.use(light)
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            ScrobbleTheme(accent) { Box(Modifier.fillMaxSize().background(Amoled.Background)) { content() } }
+            ScrobbleTheme(accent, light) { Box(Modifier.fillMaxSize().background(Amoled.Background)) { content() } }
         }
         compose.mainClock.advanceTimeBy(3_000)
         val file = java.io.File("build/screenshots/$name.png").canonicalFile.also { it.parentFile?.mkdirs() }
@@ -315,4 +330,137 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "+de") fun setupDe() {
         shot("de_7_setup", Locale.GERMANY) { SetupScreen(SetupState()) { _, _, _, _ -> } }
     }
+
+    // ------------------------------------------------------------------ 1.4
+
+    private val sampleInfo = com.scrobblestats.app.domain.TrackInfoUi(
+        key = "k",
+        deezer = com.scrobblestats.app.domain.DeezerTrack(
+            1, "The Other Side", 254, 612_345, false, "x", 1, 1, null, "2011-10-07", 140.0, -9.1, "USWU31100453",
+            listOf("Amy Lee (Composer)", "Will Hunt", "Terry Balsamo"), 7, 1, 210, true,
+        ),
+        album = com.scrobblestats.app.domain.DeezerAlbum("Wind-up", listOf("Rock", "Alternative"), "album", 16, 48_210),
+        artist = com.scrobblestats.app.domain.DeezerArtist(6_543_210, 42),
+        audio = com.scrobblestats.app.domain.AudioStats(-7.8, -0.3, 0.27, 41.4),
+        lastFm = com.scrobblestats.app.domain.LastFmTrackInfo(listOf("gothic metal", "rock", "female vocalists", "alternative"), 87, 812_000, true),
+        localPlays = 85, firstListenUts = 1_420_070_400,
+    )
+
+    @Composable
+    private fun overviewWithCard(light: Boolean) {
+        Column {
+            PeriodChips(Period.D30, {}, onCustom = {}, visible = setOf(Period.D7, Period.D30, Period.M12, Period.ALL))
+            OverviewScreen(
+                creds.username, profile, np, Period.D30, null, snapshots[Period.D30], {}, {}, streaks = streaks,
+                nowPlayingSlot = {
+                    com.scrobblestats.app.ui.components.NowPlayingCard(
+                        np,
+                        com.scrobblestats.app.ui.components.NowPlayingUi(
+                            live = com.scrobblestats.app.widget.LivePlayback(np, "org.example.player", true, true, true),
+                            loved = true, canLove = true, expanded = true, info = sampleInfo,
+                        ),
+                        com.scrobblestats.app.ui.components.NowPlayingActions(),
+                    )
+                },
+                onOpenStreaks = {},
+            )
+        }
+    }
+
+    @Test @Config(qualifiers = "de-w400dp-h2600dp-xhdpi") fun nowPlayingDe() { ensureData()
+        shot("de_10_nowplaying", Locale.GERMANY) { overviewWithCard(false) }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h2600dp-xhdpi") fun nowPlayingLightEn() { ensureData()
+        shot("en_10_nowplaying_light", Locale.US, AccentScheme.EMERALD, light = true) { overviewWithCard(true) }
+    }
+    @Test @Config(qualifiers = "+de") fun recentDe() { ensureData()
+        val queued = listOf(com.scrobblestats.app.data.local.QueuedScrobble(1, System.currentTimeMillis() / 1000 - 120, "Seether", "Fine Again", "Disclaimer", "", 244, "org.example"))
+        shot("de_11_recent", Locale.GERMANY) {
+            com.scrobblestats.app.ui.screens.RecentScreen(
+                com.scrobblestats.app.ui.screens.RecentUi(recentItems, true, false, onThisDay = onThisDay, queued = queued), {}, {}, {}, {},
+            )
+        }
+    }
+    @Test @Config(qualifiers = "+en") fun searchEn() { ensureData()
+        shot("en_12_search", Locale.US, light = true) {
+            com.scrobblestats.app.ui.screens.RecentScreen(com.scrobblestats.app.ui.screens.RecentUi(query = searchResult!!.query, results = searchResult), {}, {}, {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "de-w400dp-h2600dp-xhdpi") fun streaksDe() { ensureData()
+        shot("de_13_streaks", Locale.GERMANY, AccentScheme.ORANGE) {
+            com.scrobblestats.app.ui.screens.StreaksScreen(com.scrobblestats.app.ui.screens.StreaksUi(streakDetails, false), true, {}, {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h2600dp-xhdpi") fun streaksLightEn() { ensureData()
+        shot("en_13_streaks_light", Locale.US, AccentScheme.VIOLET, light = true) {
+            com.scrobblestats.app.ui.screens.StreaksScreen(com.scrobblestats.app.ui.screens.StreaksUi(streakDetails, false), false, {}, {}, {})
+        }
+    }
+
+    @Composable
+    private fun fullSettings(light: Boolean) {
+        val players = listOf(
+            com.scrobblestats.app.domain.PlayerApp("org.example.music", "Music", true),
+            com.scrobblestats.app.domain.PlayerApp("org.example.podcasts", "Podcasts", false),
+        )
+        SettingsScreen(creds.username, SyncStatus(localCount = 585, remoteTotal = 585, fullHistory = true, lastSyncMs = System.currentTimeMillis()),
+            true, creds.username, true, SessionUi(), AccentScheme.NEON_BLUE, AppLanguage.GERMAN,
+            {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {},
+            syncExtra = { SyncIntervalRow(3, true) {} },
+            appearanceExtra = { AppearanceExtras(light, {}, setOf(Period.D7, Period.D30, Period.ALL)) {} },
+            afterSync = {
+                com.scrobblestats.app.ui.screens.ScrobbleCard(com.scrobblestats.app.ui.screens.ScrobbleSettingsUi(true, true, true, players, 3), {}, {}, {}, {})
+                com.scrobblestats.app.ui.screens.InfoFieldsCard(setOf(com.scrobblestats.app.domain.InfoField.ISRC)) {}
+                com.scrobblestats.app.ui.screens.NotificationsCard(true, false, {}, {})
+            },
+            beforePrivacy = {
+                com.scrobblestats.app.ui.screens.BackupCard({}, {})
+                com.scrobblestats.app.ui.screens.StorageCard(com.scrobblestats.app.data.StorageInfo(48_000_000, 203_301, 3, 120, 240_000, 35_000_000, 4_000_000, 2_048), {}, {})
+            },
+        )
+    }
+
+    @Test @Config(qualifiers = "de-w400dp-h4200dp-xhdpi") fun settingsFullDe() { ensureData()
+        shot("de_14_settings", Locale.GERMANY) { fullSettings(false) }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h4200dp-xhdpi") fun settingsFullLightEn() { ensureData()
+        shot("en_14_settings_light", Locale.US, light = true) { fullSettings(true) }
+    }
+    @Test @Config(qualifiers = "+de") fun queueDe() {
+        val now = System.currentTimeMillis() / 1000
+        val items = listOf(
+            com.scrobblestats.app.data.local.QueuedScrobble(1, now - 300, "Seether", "Fine Again", "Disclaimer", "", 244, "p"),
+            com.scrobblestats.app.data.local.QueuedScrobble(2, now - 900, "Evanescence", "Bring Me To Life", "Fallen", "", 236, "p"),
+            com.scrobblestats.app.data.local.QueuedScrobble(3, now - 20 * 86_400, "Placebo", "Running Up That Hill", "", "", 296, "p",
+                status = com.scrobblestats.app.data.local.QueuedScrobble.STATUS_REJECTED, lastError = com.scrobblestats.app.scrobble.ScrobbleRepository.TOO_OLD),
+        )
+        shot("de_15_queue", Locale.GERMANY) { com.scrobblestats.app.ui.screens.QueueScreen(items, com.scrobblestats.app.scrobble.ScrobbleStatus(), {}, {}, {}, {}) }
+    }
+    @Test @Config(qualifiers = "+de") fun infoFieldsDe() {
+        shot("de_16_infofields", Locale.GERMANY) {
+            com.scrobblestats.app.ui.screens.InfoFieldsScreen(setOf(com.scrobblestats.app.domain.InfoField.ISRC, com.scrobblestats.app.domain.InfoField.COUNTRIES), {}, { _, _ -> }, { _, _ -> })
+        }
+    }
+
+    private fun widgetShot(name: String, locale: Locale, layout: Int, heightDp: Int, colors: com.scrobblestats.app.widget.WidgetColors, accent: Int, playing: Boolean?) {
+        Locale.setDefault(locale)
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val label = if (locale == Locale.GERMANY) "Läuft gerade" else "Now playing"
+        val views = WidgetUpdater.buildViews(ctx, label, "The Other Side", "Evanescence", 23, accent, colors, playing, layout)
+        val parent = android.widget.FrameLayout(ctx)
+        val v = views.apply(ctx, parent)
+        v.layoutParams = android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, (heightDp * ctx.resources.displayMetrics.density).toInt())
+        parent.addView(v)
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        activity.setContentView(parent)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        v.captureRoboImage("build/screenshots/$name.png")
+    }
+
+    @Test @Config(qualifiers = "de-w400dp-h300dp-xhdpi") fun widgetControlsDe() =
+        widgetShot("de_17_widget_controls", Locale.GERMANY, R.layout.widget_scrobbles, 76, com.scrobblestats.app.widget.WidgetColors.DARK, 0xFF00A8FF.toInt(), true)
+    @Test @Config(qualifiers = "de-w400dp-h300dp-xhdpi") fun widgetTallDe() =
+        widgetShot("de_18_widget_tall", Locale.GERMANY, R.layout.widget_scrobbles_tall, 140, com.scrobblestats.app.widget.WidgetColors.DARK, 0xFF00A8FF.toInt(), false)
+    @Test @Config(qualifiers = "en-w400dp-h300dp-xhdpi") fun widgetTallLightEn() =
+        widgetShot("en_18_widget_tall_light", Locale.US, R.layout.widget_scrobbles_tall, 140, com.scrobblestats.app.widget.WidgetColors.LIGHT, AccentScheme.NEON_BLUE.lightArgb.toInt(), true)
 }

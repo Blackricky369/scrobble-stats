@@ -1,0 +1,6 @@
+• Selbst scrobbeln (optional): Last.fm-Regel, „Läuft gerade“, Doppelte-Erkennung, Offline-Warteschlange, Player-Auswahl, Auto-Korrektur
+• ♥ und Musiksteuerung in „Läuft gerade“ und im Widget
+• Song-Infos von Deezer, Last.fm und aus der Hörprobe – einzeln schaltbar, offline
+• Neuer Tab „Zuletzt“ mit Suche und „Heute vor X Jahren“
+• Serien-Seite mit Kalender, Abzeichen, Erinnerung; Wochenbericht
+• Heller Modus, Zeiträume wählbar, Sicherung, Speicher-Übersicht

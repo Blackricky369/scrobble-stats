@@ -7,26 +7,40 @@ Geheimnisse (Signaturschlüssel, Last.fm-Testzugang) liegen **nicht** im Reposit
 
 - Native Android-App, Kotlin + Jetpack Compose (Material 3), minSdk 33, targetSdk 37, compileSdk 37.2
 - AGP 9.5.3, Gradle 9.9.3, Kotlin 2.4.21, Room, DataStore, WorkManager, Retrofit 3/OkHttp 5, Coil 3
-- Keine Google Play Services, kein eigener Server. Daten: lokale Room-Datenbank, Quelle: Last.fm API
+- Keine Google Play Services, kein eigener Server. Daten: lokale Room-Datenbank, Quellen: Last.fm API, Deezer API (Song-Infos)
+- Netzwerk nur zu Last.fm und Deezer: `HostAllowlist` (AppContainer) blockiert jede andere Adresse – neue Hosts dort eintragen
 - Sprachen: Englisch (`res/values`) und Deutsch (`res/values-de`) – neue Texte immer in **beiden** Dateien anlegen
 
 ```
 app/src/main/java/com/scrobblestats/app/
   MainActivity.kt / MainViewModel.kt   Navigation, Zustand, Overlays (Detail, Rückblick, Freunde)
-  data/remote/LastFmClient.kt          Alle Last.fm-Aufrufe (defensives JSON-Parsing)
-  data/local/Database.kt               Room: Scrobbles, Tag-Cache; aggregierende SQL-Abfragen
+  data/remote/LastFmClient.kt          Alle Last.fm-Aufrufe inkl. track.scrobble/love/updateNowPlaying, globales Rate-Limit
+  data/remote/DeezerClient.kt          Deezer: Suche, Track/Album/Künstler, Hörprobe (eigenes Rate-Limit)
+  data/local/Database.kt               Room v3: Scrobbles, Tag-Cache, Scrobble-Warteschlange, Info-Cache; Migrationen 1→2→3
   data/SyncEngine.kt                   Sync: vorwärts + paralleler, fortsetzbarer Backfill (8 Zeitfenster)
-  data/StatsRepository.kt              Statistiken, Vorzeitraum-Vergleich, Detailseiten, Rückblick, Serien
+  data/StatsRepository.kt              Statistiken, Detailseiten, Rückblick, Serien, Heute vor X Jahren, Wochenbericht, Suche
   data/TagRepository.kt                Schlagwortwolke, Genre-Profile, Durchschnitt aus Charts
-  widget/                              Homescreen-Widget, Live-Modus (Medien-Sitzungen)
-  ui/components, ui/screens            Compose-Oberfläche, eigene Canvas-Diagramme
+  data/TrackInfoRepository.kt          Song-Infos (nur eingeschaltete Felder werden geladen), Offline-Cache
+  data/AudioAnalyzer.kt                Hörprobe: Lautheit (BS.1770), Peak, Bass < 120 Hz, tiefster Ton (FFT)
+  data/ReportWorkers.kt                Erinnerung am Abend, Wochenbericht (WorkManager)
+  data/StorageManager.kt               Speicheranzeige, Aufräumen, „Cache leeren“ (Historie bleibt)
+  scrobble/                            ScrobbleRules (Last.fm-Regel, Korrekturen), PlaybackTracker, Warteschlange, ScrobbleWorker
+  widget/                              Homescreen-Widget (kompakt/hoch, Steuerung), Live-Modus (Medien-Sitzungen, Scrobbeln)
+  ErrorLog.kt                          Lokales Fehlerprotokoll (files/errors.log), keine Analytics
+  ui/components, ui/screens            Compose-Oberfläche, eigene Canvas-Diagramme; Theme: dunkel/hell (Amoled-Palette)
 ```
 
 Wichtige Last.fm-Eigenheiten:
 - `user.getRecentTracks`: `from` ist **inklusiv**, `to` ist **exklusiv**; max. 200 Einträge pro Seite.
 - Last.fm kann echte Doppel-Scrobbles enthalten (gleiche Sekunde, Künstler, Song). Die Datenbank speichert sie
   absichtlich einmal (Unique-Index) – die lokale Zahl kann daher minimal unter Last.fms Gesamtzahl liegen.
-- Rate-Limit ca. 5 Anfragen/s – `SyncEngine.RateLimiter` hält Abstand.
+- Rate-Limit ca. 5 Anfragen/s – der `RateLimiter` im `LastFmClient` gilt für alle Aufrufe der App.
+- Scrobbeln: max. 50 pro `track.scrobble`, Zeitstempel höchstens ~14 Tage alt, nur Songs > 30 s
+  (nach der Hälfte bzw. 4 Minuten). Benötigt Session-Key + API-Secret.
+- Deezer: 50 Anfragen / 5 s, keine Anmeldung.
+
+Datenbank-Änderungen: Version in `AppDatabase` erhöhen, `MIGRATION_x_y` schreiben, in `MIGRATIONS` eintragen und
+in `MigrationTest` mit dem exakten alten Schema testen. Es gibt **keinen** zerstörenden Fallback mehr (nur beim Downgrade).
 
 ## Bauen
 

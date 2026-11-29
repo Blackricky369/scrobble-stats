@@ -1,0 +1,6 @@
+• Scrobble yourself (optional): Last.fm rules, now playing, duplicate check, offline queue, player choice, auto-correct
+• ♥ and playback controls in "Now playing" and the widget
+• Song infos from Deezer, Last.fm and the preview – each switchable, offline
+• New "Recent" tab with search and "On this day"
+• Streaks page with calendar, badges, reminder; weekly report
+• Light mode, choose time ranges, backup, storage overview
