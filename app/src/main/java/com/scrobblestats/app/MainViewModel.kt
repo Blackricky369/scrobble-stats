@@ -663,7 +663,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setPlayerAllowed(pkg: String, allowed: Boolean) = viewModelScope.launch { settings.setPlayerAllowed(pkg, allowed) }
     fun forgetPlayer(pkg: String) = viewModelScope.launch { settings.forgetPlayer(pkg) }
     fun setControlAllowed(pkg: String, allowed: Boolean) = viewModelScope.launch { settings.setControlAllowed(pkg, allowed) }
-    fun sendQueueNow() = com.scrobblestats.app.scrobble.ScrobbleWorker.runNow(getApplication())
+    /** Sends right away (no WorkManager delay) and says what happened. */
+    fun sendQueueNow() = viewModelScope.launch {
+        val outcome = container.scrobbles.submitPending()
+        val st = container.scrobbles.status.value
+        _messages.tryEmit(
+            when (outcome) {
+                com.scrobblestats.app.scrobble.SubmitOutcome.DONE -> str(R.string.queue_sent_result, st.lastAccepted)
+                com.scrobblestats.app.scrobble.SubmitOutcome.NO_SESSION -> str(R.string.queue_no_session)
+                com.scrobblestats.app.scrobble.SubmitOutcome.RETRY -> str(R.string.queue_failed, st.lastError ?: "?")
+            }
+        )
+        if (outcome == com.scrobblestats.app.scrobble.SubmitOutcome.RETRY) com.scrobblestats.app.scrobble.ScrobbleWorker.enqueue(getApplication())
+    }
     fun saveQueued(item: QueuedScrobble) = viewModelScope.launch { container.scrobbles.update(item) }
     fun deleteQueued(ids: List<Long>) = viewModelScope.launch { container.scrobbles.delete(ids) }
 

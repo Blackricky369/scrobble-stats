@@ -558,4 +558,9 @@
     <string name="player_apps_scrobble_off">Scrobbeln ist ausgeschaltet – die „Scrobbeln“-Schalter wirken, sobald du es einschaltest.</string>
     <string name="player_control">Steuern</string>
     <string name="player_scrobble">Scrobbeln</string>
+    <string name="queue_sent_result">Gesendet – %1$d von Last.fm angenommen.</string>
+    <string name="queue_no_session">Nicht gesendet: Es gibt keine Last.fm-Sitzung. Verbinde sie unter Einstellungen → Last.fm-Sitzung (Mobile- oder Web-Login mit API-Secret).</string>
+    <string name="queue_no_session_short">keine Last.fm-Sitzung</string>
+    <string name="queue_failed">Nicht gesendet: %1$s – wird automatisch erneut versucht.</string>
+    <string name="queue_last_attempt">Letzter Versuch %1$s: %2$s</string>
 </resources>

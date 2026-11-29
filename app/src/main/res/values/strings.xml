@@ -559,4 +559,9 @@
     <string name="player_apps_scrobble_off">Scrobbling is switched off – the “Scrobble” switches take effect once you turn it on.</string>
     <string name="player_control">Controls</string>
     <string name="player_scrobble">Scrobble</string>
+    <string name="queue_sent_result">Sent – %1$d accepted by Last.fm.</string>
+    <string name="queue_no_session">Not sent: there is no Last.fm session. Connect it under Settings → Last.fm session (mobile or web login with the API secret).</string>
+    <string name="queue_no_session_short">no Last.fm session</string>
+    <string name="queue_failed">Not sent: %1$s – will be retried automatically.</string>
+    <string name="queue_last_attempt">Last attempt %1$s: %2$s</string>
 </resources>

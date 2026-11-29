@@ -280,7 +280,10 @@ class MediaWatcherService : NotificationListenerService() {
                         is PlaybackTracker.Event.Scrobble -> {
                             if (container.scrobbles.enqueue(e.meta, e.startedAtSec, e.player)) {
                                 ErrorLog.info("scrobble", "queued: ${e.meta.artist} – ${e.meta.track}")
-                                ScrobbleWorker.enqueue(applicationContext)
+                                // send right away; WorkManager retries later if there is no network
+                                if (container.scrobbles.submitPending() == com.scrobblestats.app.scrobble.SubmitOutcome.RETRY) {
+                                    ScrobbleWorker.enqueue(applicationContext)
+                                }
                             } else ErrorLog.info("scrobble", "duplicate, not queued: ${e.meta.artist} – ${e.meta.track}")
                         }
                         is PlaybackTracker.Event.NotCounted -> ErrorLog.info(

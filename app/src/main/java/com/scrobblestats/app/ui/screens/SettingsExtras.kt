@@ -230,7 +230,8 @@ fun ScrobbleCard(
             LinkRow(stringResource(R.string.scrobble_players), stringResource(R.string.scrobble_players_value, ui.players.count { it.allowed }, ui.players.size), onOpenPlayers)
         }
         LinkRow(stringResource(R.string.scrobble_queue), if (ui.pending > 0) pluralStringResource(R.plurals.queue_count, ui.pending, ui.pending) else null, onOpenQueue)
-        ui.status.lastError?.let { Hint(stringResource(R.string.queue_last_error, it), warning = true) }
+        if (ui.status.needsSession) Hint(stringResource(R.string.queue_no_session), warning = true)
+        else ui.status.lastError?.let { Hint(stringResource(R.string.queue_last_error, it), warning = true) }
     }
 }
 
@@ -350,7 +351,16 @@ fun QueueScreen(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Hint(stringResource(R.string.queue_explain))
-                status.lastError?.let { Hint(stringResource(R.string.queue_last_error, it), warning = true) }
+                if (status.needsSession) Hint(stringResource(R.string.queue_no_session), warning = true)
+                if (status.lastAttemptMs > 0) {
+                    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(status.lastAttemptMs))
+                    val what = when (status.lastOutcome) {
+                        com.scrobblestats.app.scrobble.SubmitOutcome.DONE -> stringResource(R.string.queue_sent_result, status.lastAccepted)
+                        com.scrobblestats.app.scrobble.SubmitOutcome.NO_SESSION -> stringResource(R.string.queue_no_session_short)
+                        else -> stringResource(R.string.queue_failed, status.lastError ?: "?")
+                    }
+                    Hint(stringResource(R.string.queue_last_attempt, time, what), warning = status.lastOutcome != com.scrobblestats.app.scrobble.SubmitOutcome.DONE)
+                } else status.lastError?.let { Hint(stringResource(R.string.queue_last_error, it), warning = true) }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onSendNow, Modifier.weight(1f), enabled = items.any { it.status == QueuedScrobble.STATUS_PENDING }, shape = RoundedCornerShape(12.dp),

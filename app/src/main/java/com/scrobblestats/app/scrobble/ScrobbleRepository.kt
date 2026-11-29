@@ -18,7 +18,15 @@ import kotlinx.coroutines.sync.withLock
 
 enum class SubmitOutcome { DONE, RETRY, NO_SESSION }
 
-data class ScrobbleStatus(val lastSubmitMs: Long = 0, val lastError: String? = null, val needsSession: Boolean = false)
+/** Result of the last send attempt – shown in the queue so nothing waits silently. */
+data class ScrobbleStatus(
+    val lastSubmitMs: Long = 0,
+    val lastError: String? = null,
+    val needsSession: Boolean = false,
+    val lastAttemptMs: Long = 0,
+    val lastOutcome: SubmitOutcome? = null,
+    val lastAccepted: Int = 0,
+)
 
 /**
  * Own scrobbles: an offline queue in Room (survives restarts and dead zones) that is sent to
@@ -95,9 +103,11 @@ class ScrobbleRepository(
     suspend fun submitPending(nowSec: Long = System.currentTimeMillis() / 1000): SubmitOutcome = lock.withLock {
         val (username, key, secret, sk) = session() ?: run {
             if (queueDao.pending(1).isNotEmpty()) ErrorLog.info("scrobble", "no Last.fm session – queue waits")
-            _status.value = _status.value.copy(needsSession = true)
+            _status.value = _status.value.copy(needsSession = true, lastAttemptMs = System.currentTimeMillis(), lastOutcome = SubmitOutcome.NO_SESSION)
             return SubmitOutcome.NO_SESSION
         }
+        var acceptedTotal = 0
+        val attempt = System.currentTimeMillis()
         try {
             while (true) {
                 val batch = queueDao.pending(BATCH)
@@ -127,7 +137,7 @@ class ScrobbleRepository(
                             queueDao.delete(listOf(q.id))
                         }
                         r.ignoredCode == 5 -> { // daily limit reached: try again later
-                            _status.value = _status.value.copy(lastError = r.ignoredMessage)
+                            _status.value = _status.value.copy(lastError = r.ignoredMessage, lastAttemptMs = attempt, lastOutcome = SubmitOutcome.RETRY, needsSession = false)
                             if (accepted.isNotEmpty()) scrobbleDao.insertAll(accepted)
                             return SubmitOutcome.RETRY
                         }
@@ -135,20 +145,24 @@ class ScrobbleRepository(
                     }
                 }
                 if (accepted.isNotEmpty()) scrobbleDao.insertAll(accepted)
+                acceptedTotal += accepted.size
                 ErrorLog.info("scrobble", "sent ${send.size}: ${accepted.size} accepted" +
                     send.zip(results).filter { !it.second.accepted }.joinToString("") { (q, r) -> "; refused ${q.artist} – ${q.track} (${r.ignoredMessage ?: r.ignoredCode})" })
             }
-            _status.value = ScrobbleStatus(lastSubmitMs = System.currentTimeMillis())
+            _status.value = ScrobbleStatus(lastSubmitMs = System.currentTimeMillis(), lastAttemptMs = attempt, lastOutcome = SubmitOutcome.DONE, lastAccepted = acceptedTotal)
             return SubmitOutcome.DONE
         } catch (e: LastFmException) {
             ErrorLog.log("scrobble", "submit failed (${e.code})", e)
-            _status.value = _status.value.copy(lastError = errorText(e), needsSession = e.code == 9)
+            _status.value = _status.value.copy(
+                lastError = errorText(e), needsSession = e.code == 9 || e.code == 4, lastAttemptMs = attempt,
+                lastOutcome = if (e.code == 9 || e.code == 4) SubmitOutcome.NO_SESSION else SubmitOutcome.RETRY,
+            )
             return if (e.code == 9 || e.code == 4) SubmitOutcome.NO_SESSION else SubmitOutcome.RETRY
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             ErrorLog.log("scrobble", "submit failed", e)
-            _status.value = _status.value.copy(lastError = errorText(e))
+            _status.value = _status.value.copy(lastError = errorText(e), lastAttemptMs = attempt, lastOutcome = SubmitOutcome.RETRY, needsSession = false)
             return SubmitOutcome.RETRY
         }
     }
