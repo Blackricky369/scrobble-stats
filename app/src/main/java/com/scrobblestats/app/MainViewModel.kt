@@ -565,6 +565,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (session != null) {
             settings.saveSession(session.first, session.second)
             settings.setScrobbleEnabled(true) // that's what the session is for; players still need to be allowed
+            com.scrobblestats.app.widget.LiveMedia.ensureBound(getApplication())
         }
         _profile.value = profile
         if (settings.autoSync.first()) SyncWorker.schedule(getApplication(), settings.syncIntervalHours.first())
@@ -620,6 +621,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (apiKey != creds.apiKey) settings.saveCredentials(creds.username, apiKey, secret)
                 settings.saveApiSecret(secret)
                 settings.saveSession(name, key)
+                com.scrobblestats.app.widget.LiveMedia.ensureBound(getApplication())
                 _session.value = SessionUi(message = str(R.string.session_connected_as, name))
                 com.scrobblestats.app.scrobble.ScrobbleWorker.enqueue(getApplication(), delaySec = 5) // waiting scrobbles can go now
             } catch (e: Exception) {
@@ -661,6 +663,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val (name, key) = container.lastFm.webSession(creds.apiKey, secret, t)
                 val shown = name.ifBlank { creds.username }
                 settings.saveSession(shown, key)
+                com.scrobblestats.app.widget.LiveMedia.ensureBound(getApplication())
                 _session.value = SessionUi(message = str(R.string.session_connected_as, shown))
                 com.scrobblestats.app.scrobble.ScrobbleWorker.enqueue(getApplication(), delaySec = 5)
             } catch (e: Exception) {

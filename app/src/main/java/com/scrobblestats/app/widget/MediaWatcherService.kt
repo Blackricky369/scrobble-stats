@@ -154,6 +154,7 @@ class MediaWatcherService : NotificationListenerService() {
     /** Mirror of the stored player list – re-filled after a logout/restore clears it. */
     @Volatile private var seen: Set<String> = emptySet()
     private var seenJob: Job? = null
+    private var sessionJob: Job? = null
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> attach(list.orEmpty()) }
 
@@ -174,6 +175,18 @@ class MediaWatcherService : NotificationListenerService() {
         }
         seenJob?.cancel()
         seenJob = scope.launch { settings.seenPlayers.collect { stored -> seen = stored } }
+        // Last.fm session connected again (e.g. after "disconnect" + new login): start over like
+        // switching the live mode off and on – fresh media callbacks, "now playing", send the queue.
+        sessionJob?.cancel()
+        sessionJob = scope.launch {
+            var had: Boolean? = null
+            settings.sessionUser.collect { user ->
+                val has = user != null
+                if (had == false && has) reconnect(msm, component)
+                had = has
+            }
+        }
+        runCatching { msm.removeOnActiveSessionsChangedListener(sessionsListener) } // a rebind must not register it twice
         runCatching { msm.addOnActiveSessionsChangedListener(sessionsListener, component) }
         attach(runCatching { msm.getActiveSessions(component) }.getOrDefault(emptyList()))
         ErrorLog.info("live", "live mode connected, ${controllers.size} media session(s)")
@@ -183,6 +196,7 @@ class MediaWatcherService : NotificationListenerService() {
         runCatching { sessions?.removeOnActiveSessionsChangedListener(sessionsListener) }
         settingsJob?.cancel()
         seenJob?.cancel()
+        sessionJob?.cancel()
         // Finish running plays: a track that already reached its threshold is still scrobbled.
         val now = System.currentTimeMillis()
         trackers.values.forEach { handle(it.update(null, false, -1, now)) }
@@ -197,6 +211,18 @@ class MediaWatcherService : NotificationListenerService() {
         detachAll()
         scope.coroutineContext[Job]?.cancel()
         super.onDestroy()
+    }
+
+    private fun reconnect(msm: MediaSessionManager, component: android.content.ComponentName) {
+        ErrorLog.info("live", "Last.fm session connected – live mode restarts")
+        trackers.values.forEach { it.resendNowPlaying() }
+        attach(runCatching { msm.getActiveSessions(component) }.getOrDefault(emptyList()))
+        val container = (application as ScrobbleStatsApp).container
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                if (container.scrobbles.submitPending() == com.scrobblestats.app.scrobble.SubmitOutcome.RETRY) ScrobbleWorker.enqueue(applicationContext)
+            }
+        }
     }
 
     private fun attach(list: List<MediaController>) {

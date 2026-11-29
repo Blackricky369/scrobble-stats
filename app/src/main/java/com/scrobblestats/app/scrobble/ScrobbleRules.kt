@@ -136,6 +136,9 @@ class PlaybackTracker(private val player: String) {
         return events
     }
 
+    /** A Last.fm session was (re)connected: report the running track as "now playing" again. */
+    fun resendNowPlaying() { nowPlayingSent = false }
+
     /** Call when a scheduled timer fires. */
     fun tick(nowMs: Long): List<Event> = listOfNotNull(check(nowMs))
 
