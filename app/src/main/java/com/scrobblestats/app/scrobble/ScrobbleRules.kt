@@ -72,6 +72,8 @@ class PlaybackTracker(private val player: String) {
         data class NowPlaying(val meta: TrackMeta) : Event
         /** The track has been played long enough. [startedAtSec] is the scrobble timestamp. */
         data class Scrobble(val meta: TrackMeta, val startedAtSec: Long, val player: String) : Event
+        /** A track was left before its threshold (for the log only). */
+        data class NotCounted(val meta: TrackMeta, val playedMs: Long, val thresholdMs: Long?) : Event
     }
 
     private var meta: TrackMeta? = null
@@ -80,6 +82,8 @@ class PlaybackTracker(private val player: String) {
     private var resumedAtMs: Long? = null
     private var scrobbled = false
     private var lastPositionMs = -1L
+    private var nowPlayingSent = false
+    private var everPlayed = false
 
     val current: TrackMeta? get() = meta
     val isPlaying: Boolean get() = resumedAtMs != null
@@ -108,18 +112,25 @@ class PlaybackTracker(private val player: String) {
         if (!same || restarted) {
             check(nowMs)?.let { events += it }
             pause(nowMs)
+            meta?.let { old -> if (!scrobbled && playedMs >= 5_000) events += Event.NotCounted(old, playedMs, ScrobbleRules.thresholdMs(old.durationMs)) }
             meta = newMeta
             startedAtSec = nowMs / 1000
             playedMs = 0
             scrobbled = false
-            if (newMeta != null && playing) events += Event.NowPlaying(newMeta)
+            nowPlayingSent = false
+            everPlayed = false
         } else if (newMeta.durationMs > 0 && meta!!.durationMs <= 0) {
             meta = meta!!.copy(durationMs = newMeta.durationMs) // some players report the length late
         }
         if (positionMs >= 0) lastPositionMs = positionMs
-        if (meta != null) {
+        val m = meta
+        if (m != null) {
             if (playing && resumedAtMs == null) resumedAtMs = nowMs
             if (!playing) pause(nowMs)
+            // Players often switch the title while buffering / skipping and only then start playing:
+            // "now playing" and the scrobble timestamp belong to the moment playback really starts.
+            if (playing && !everPlayed) { everPlayed = true; startedAtSec = nowMs / 1000 }
+            if (playing && !nowPlayingSent) { nowPlayingSent = true; events += Event.NowPlaying(m) }
         }
         check(nowMs)?.let { events += it }
         return events

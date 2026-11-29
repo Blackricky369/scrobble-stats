@@ -2,6 +2,7 @@ package com.scrobblestats.app.widget
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class MediaAction { PLAY_PAUSE, NEXT, PREVIOUS }
@@ -50,6 +52,8 @@ object LiveMedia {
     val current: StateFlow<NowPlaying?> = _current.asStateFlow()
 
     @Volatile internal var controller: MediaController? = null
+    /** All media sessions the live mode currently sees (playing ones first). */
+    @Volatile internal var controllers: List<MediaController> = emptyList()
 
     internal fun set(p: LivePlayback?) {
         _playback.value = p
@@ -62,32 +66,57 @@ object LiveMedia {
     fun component(context: Context) = ComponentName(context, MediaWatcherService::class.java)
 
     /**
-     * Play/pause, next, previous. Uses the media session of the active player when live mode is
-     * on, otherwise a media key event that Android routes to the last active player.
+     * Play/pause, next, previous – only for apps the user allows (settings → player apps).
+     *  1. live mode on: the playing (else the paused) session of an allowed app
+     *  2. otherwise a media button sent directly to the last allowed app that played
+     *  3. only if no app is excluded at all: a plain media key (Android picks the last active player)
      */
-    fun control(context: Context, action: MediaAction) {
-        val c = controller
+    suspend fun control(context: Context, action: MediaAction) {
+        val settings = (context.applicationContext as ScrobbleStatsApp).container.settings
+        val blocked = settings.controlBlocked.first()
+        val sessions = controllers.sortedByDescending { rank(it) }
+        val c = sessions.firstOrNull { it.packageName !in blocked && rank(it) > 0 }
         if (c != null) {
-            runCatching {
+            val ok = runCatching {
                 val t = c.transportControls
                 when (action) {
                     MediaAction.NEXT -> t.skipToNext()
                     MediaAction.PREVIOUS -> t.skipToPrevious()
                     MediaAction.PLAY_PAUSE -> if (c.playbackState?.state == PlaybackState.STATE_PLAYING) t.pause() else t.play()
                 }
-            }.onSuccess { return }
+            }.isSuccess
+            if (ok) { runCatching { settings.setLastPlayer(c.packageName) }; return }
         }
         val code = when (action) {
             MediaAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
             MediaAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
             MediaAction.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
         }
-        val audio = context.getSystemService(AudioManager::class.java) ?: return
         val now = SystemClock.uptimeMillis()
-        runCatching {
-            audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
-            audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
+        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0)
+        val up = KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0)
+        val target = settings.lastPlayer.first()?.takeIf { it !in blocked }
+        if (target != null) {
+            runCatching {
+                listOf(down, up).forEach { ev ->
+                    context.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(target).putExtra(Intent.EXTRA_KEY_EVENT, ev))
+                }
+            }
+            return
         }
+        if (blocked.isNotEmpty()) {
+            ErrorLog.info("control", "no allowed player known – button ignored (excluded: ${blocked.size})")
+            return
+        }
+        val audio = context.getSystemService(AudioManager::class.java) ?: return
+        runCatching { audio.dispatchMediaKeyEvent(down); audio.dispatchMediaKeyEvent(up) }
+    }
+
+    /** 2 = playing, 1 = paused with a track, 0 = idle. */
+    private fun rank(c: MediaController): Int = when {
+        c.playbackState?.state == PlaybackState.STATE_PLAYING -> 2
+        c.metadata != null && c.playbackState?.state in setOf(PlaybackState.STATE_PAUSED, PlaybackState.STATE_STOPPED, PlaybackState.STATE_BUFFERING) -> 1
+        else -> 0
     }
 }
 
@@ -105,10 +134,13 @@ class MediaWatcherService : NotificationListenerService() {
     private var timer: Job? = null
     private var settingsJob: Job? = null
 
-    private val trackers = HashMap<String, PlaybackTracker>()
+    /** One tracker per media *session* – an app can have several (an old, paused one next to the playing one). */
+    private val trackers = HashMap<android.media.session.MediaSession.Token, PlaybackTracker>()
+    private var lastPlayingPkg: String? = null
     @Volatile private var scrobbleOn = false
     @Volatile private var allowed: Set<String> = emptySet()
     @Volatile private var autoCorrect = true
+    @Volatile private var controlBlocked: Set<String> = emptySet()
     private val seen = HashSet<String>()
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> attach(list.orEmpty()) }
@@ -120,14 +152,17 @@ class MediaWatcherService : NotificationListenerService() {
         val settings = (application as ScrobbleStatsApp).container.settings
         settingsJob?.cancel()
         settingsJob = scope.launch {
-            combine(settings.scrobbleEnabled, settings.allowedPlayers, settings.autoCorrect) { a, b, c -> Triple(a, b, c) }
-                .collect { (on, players, correct) ->
-                    scrobbleOn = on; allowed = players; autoCorrect = correct
-                    evaluate()
-                }
+            combine(settings.scrobbleEnabled, settings.allowedPlayers, settings.autoCorrect, settings.controlBlocked) { a, b, c, d ->
+                listOf(a, b, c, d)
+            }.collect { (on, players, correct, blocked) ->
+                @Suppress("UNCHECKED_CAST")
+                run { scrobbleOn = on as Boolean; allowed = players as Set<String>; autoCorrect = correct as Boolean; controlBlocked = blocked as Set<String> }
+                evaluate()
+            }
         }
         runCatching { msm.addOnActiveSessionsChangedListener(sessionsListener, component) }
         attach(runCatching { msm.getActiveSessions(component) }.getOrDefault(emptyList()))
+        ErrorLog.info("live", "live mode connected, ${controllers.size} media session(s)")
     }
 
     override fun onListenerDisconnected() {
@@ -140,6 +175,7 @@ class MediaWatcherService : NotificationListenerService() {
         detachAll()
         LiveMedia.set(null)
         publish()
+        ErrorLog.info("live", "live mode disconnected")
     }
 
     override fun onDestroy() {
@@ -166,6 +202,7 @@ class MediaWatcherService : NotificationListenerService() {
         controllers.forEach { (c, cb) -> runCatching { c.unregisterCallback(cb) } }
         controllers.clear()
         LiveMedia.controller = null
+        LiveMedia.controllers = emptyList()
     }
 
     private fun metaOf(c: MediaController): TrackMeta? {
@@ -184,10 +221,14 @@ class MediaWatcherService : NotificationListenerService() {
     private fun evaluate() {
         val now = System.currentTimeMillis()
         val active = controllers.map { it.first }
+        LiveMedia.controllers = active
         // ---- display & controls: the playing app, else the most recent paused one
         val playing = active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-        val shown = playing ?: active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED && metaOf(it) != null }
-        LiveMedia.controller = shown ?: active.firstOrNull()
+        // a paused app the user excluded from the controls is not offered in banner and widget
+        val shown = playing ?: active.firstOrNull {
+            it.packageName !in controlBlocked && it.playbackState?.state == PlaybackState.STATE_PAUSED && metaOf(it) != null
+        }
+        LiveMedia.controller = shown
         val meta = shown?.let { metaOf(it) }
         val live = if (shown != null && meta != null) {
             val actions = shown.playbackState?.actions ?: 0L
@@ -204,23 +245,26 @@ class MediaWatcherService : NotificationListenerService() {
             publish()
         }
 
-        // ---- scrobbling: one tracker per media app
+        val settings = (application as ScrobbleStatsApp).container.settings
+        playing?.packageName?.let { pkg ->
+            if (pkg != lastPlayingPkg) { lastPlayingPkg = pkg; scope.launch { runCatching { if (pkg !in settings.controlBlocked.first()) settings.setLastPlayer(pkg) } } }
+        }
+
+        // ---- scrobbling: one tracker per media session
         active.forEach { c ->
             val pkg = c.packageName
+            val token = c.sessionToken
             val isPlaying = c.playbackState?.state == PlaybackState.STATE_PLAYING
             val raw = metaOf(c)
-            if (isPlaying && raw != null && seen.add(pkg)) {
-                val settings = (application as ScrobbleStatsApp).container.settings
-                scope.launch { runCatching { settings.markPlayerSeen(pkg) } }
-            }
-            if (!scrobbleOn || pkg !in allowed) { trackers.remove(pkg); return@forEach }
+            if (isPlaying && raw != null && seen.add(pkg)) scope.launch { runCatching { settings.markPlayerSeen(pkg) } }
+            if (!scrobbleOn || pkg !in allowed) { trackers.remove(token); return@forEach }
             val m = raw?.let { if (autoCorrect) ScrobbleRules.correct(it) else it }
-            val tracker = trackers.getOrPut(pkg) { PlaybackTracker(pkg) }
+            val tracker = trackers.getOrPut(token) { PlaybackTracker(pkg) }
             handle(tracker.update(m, isPlaying, c.playbackState?.position ?: -1, now))
         }
-        // apps whose session disappeared: finish their play
-        (trackers.keys - active.map { it.packageName }.toSet()).forEach { pkg ->
-            trackers.remove(pkg)?.let { handle(it.update(null, false, -1, now)) }
+        // sessions that disappeared: finish their play
+        (trackers.keys - active.map { it.sessionToken }.toSet()).forEach { token ->
+            trackers.remove(token)?.let { handle(it.update(null, false, -1, now)) }
         }
         scheduleTimer()
     }
@@ -234,8 +278,16 @@ class MediaWatcherService : NotificationListenerService() {
                     when (e) {
                         is PlaybackTracker.Event.NowPlaying -> container.scrobbles.nowPlaying(e.meta)
                         is PlaybackTracker.Event.Scrobble -> {
-                            if (container.scrobbles.enqueue(e.meta, e.startedAtSec, e.player)) ScrobbleWorker.enqueue(applicationContext)
+                            if (container.scrobbles.enqueue(e.meta, e.startedAtSec, e.player)) {
+                                ErrorLog.info("scrobble", "queued: ${e.meta.artist} – ${e.meta.track}")
+                                ScrobbleWorker.enqueue(applicationContext)
+                            } else ErrorLog.info("scrobble", "duplicate, not queued: ${e.meta.artist} – ${e.meta.track}")
                         }
+                        is PlaybackTracker.Event.NotCounted -> ErrorLog.info(
+                            "scrobble",
+                            "not counted: ${e.meta.artist} – ${e.meta.track} (played ${e.playedMs / 1000} s" +
+                                (e.thresholdMs?.let { ", needed ${it / 1000} s)" } ?: ", track ≤ 30 s)"),
+                        )
                     }
                 } catch (t: Throwable) {
                     if (t is kotlinx.coroutines.CancellationException) throw t

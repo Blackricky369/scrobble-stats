@@ -58,6 +58,8 @@ class SettingsRepository(private val context: Context) {
         val FRIENDS = stringPreferencesKey("friends")
         val LAST_REPORT_WEEK = stringPreferencesKey("last_report_week")
         val LAST_REMINDER_DAY = stringPreferencesKey("last_reminder_day")
+        val CONTROL_BLOCKED = stringSetPreferencesKey("control_blocked_players")
+        val LAST_PLAYER = stringPreferencesKey("last_control_player")
     }
 
     private val data: Flow<Preferences> = context.dataStore.data
@@ -95,6 +97,10 @@ class SettingsRepository(private val context: Context) {
     val scrobbleEnabled: Flow<Boolean> = data.map { it[K.SCROBBLE] ?: false }.distinctUntilChanged()
     val allowedPlayers: Flow<Set<String>> = data.map { it[K.PLAYERS_ALLOWED].orEmpty() }.distinctUntilChanged()
     val seenPlayers: Flow<Set<String>> = data.map { it[K.PLAYERS_SEEN].orEmpty() }.distinctUntilChanged()
+    /** Media apps the play/pause/next buttons must never start or control. */
+    val controlBlocked: Flow<Set<String>> = data.map { it[K.CONTROL_BLOCKED].orEmpty() }.distinctUntilChanged()
+    /** Last app that played while controls were allowed – target of the buttons when no session is active. */
+    val lastPlayer: Flow<String?> = data.map { it[K.LAST_PLAYER] }.distinctUntilChanged()
     val autoCorrect: Flow<Boolean> = data.map { it[K.AUTO_CORRECT] ?: true }.distinctUntilChanged()
 
     /** Song info fields the user switched off (everything else is shown and loaded). */
@@ -202,7 +208,22 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { p ->
             p[K.PLAYERS_SEEN] = p[K.PLAYERS_SEEN].orEmpty() - pkg
             p[K.PLAYERS_ALLOWED] = p[K.PLAYERS_ALLOWED].orEmpty() - pkg
+            if (p[K.LAST_PLAYER] == pkg) p.remove(K.LAST_PLAYER)
         }
+    }
+
+    suspend fun setControlAllowed(pkg: String, allowed: Boolean) {
+        context.dataStore.edit { p ->
+            val cur = p[K.CONTROL_BLOCKED].orEmpty()
+            p[K.CONTROL_BLOCKED] = if (allowed) cur - pkg else cur + pkg
+            p[K.PLAYERS_SEEN] = p[K.PLAYERS_SEEN].orEmpty() + pkg
+            if (!allowed && p[K.LAST_PLAYER] == pkg) p.remove(K.LAST_PLAYER)
+        }
+    }
+
+    suspend fun setLastPlayer(pkg: String) {
+        if (data.first()[K.LAST_PLAYER] == pkg) return
+        context.dataStore.edit { it[K.LAST_PLAYER] = pkg }
     }
 
     suspend fun setInfoField(field: InfoField, enabled: Boolean) {
@@ -267,6 +288,7 @@ class SettingsRepository(private val context: Context) {
             p[K.SCROBBLE]?.let { put("scrobbleEnabled", JsonPrimitive(it)) }
             set(K.PLAYERS_ALLOWED)?.let { put("allowedPlayers", it) }
             set(K.PLAYERS_SEEN)?.let { put("seenPlayers", it) }
+            set(K.CONTROL_BLOCKED)?.let { put("controlBlocked", it) }
             p[K.AUTO_CORRECT]?.let { put("autoCorrect", JsonPrimitive(it)) }
             set(K.INFO_DISABLED)?.let { put("disabledInfo", it) }
             p[K.STREAK_REMINDER]?.let { put("streakReminder", JsonPrimitive(it)) }
@@ -298,6 +320,7 @@ class SettingsRepository(private val context: Context) {
             bool("scrobbleEnabled", K.SCROBBLE)
             strings("allowedPlayers", K.PLAYERS_ALLOWED)
             strings("seenPlayers", K.PLAYERS_SEEN)
+            strings("controlBlocked", K.CONTROL_BLOCKED)
             bool("autoCorrect", K.AUTO_CORRECT)
             strings("disabledInfo", K.INFO_DISABLED) { v -> InfoField.entries.any { it.name == v } }
             bool("streakReminder", K.STREAK_REMINDER)

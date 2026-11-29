@@ -606,8 +606,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val livePlayback: StateFlow<LivePlayback?> = LiveMedia.playback
 
     private val players: kotlinx.coroutines.flow.Flow<List<PlayerApp>> =
-        combine(settings.seenPlayers, settings.allowedPlayers) { seen, allowed ->
-            (seen + allowed).filter { it != app.packageName }.map { pkg -> PlayerApp(pkg, appLabel(pkg), pkg in allowed) }
+        combine(settings.seenPlayers, settings.allowedPlayers, settings.controlBlocked) { seen, allowed, blocked ->
+            (seen + allowed + blocked).filter { it != app.packageName }.map { pkg -> PlayerApp(pkg, appLabel(pkg), pkg in allowed, pkg !in blocked) }
                 .sortedWith(compareByDescending<PlayerApp> { it.allowed }.thenBy { it.label.lowercase() })
         }
 
@@ -662,6 +662,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setAutoCorrect(on: Boolean) = viewModelScope.launch { settings.setAutoCorrect(on) }
     fun setPlayerAllowed(pkg: String, allowed: Boolean) = viewModelScope.launch { settings.setPlayerAllowed(pkg, allowed) }
     fun forgetPlayer(pkg: String) = viewModelScope.launch { settings.forgetPlayer(pkg) }
+    fun setControlAllowed(pkg: String, allowed: Boolean) = viewModelScope.launch { settings.setControlAllowed(pkg, allowed) }
     fun sendQueueNow() = com.scrobblestats.app.scrobble.ScrobbleWorker.runNow(getApplication())
     fun saveQueued(item: QueuedScrobble) = viewModelScope.launch { container.scrobbles.update(item) }
     fun deleteQueued(ids: List<Long>) = viewModelScope.launch { container.scrobbles.delete(ids) }
@@ -714,7 +715,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (expanded && _npUi.value.info?.loading != true) loadTrackInfo(creds, np.artist, np.track, InfoField.entries.toSet() - disabledInfo.value)
     }
 
-    fun control(action: MediaAction) = LiveMedia.control(getApplication(), action)
+    fun control(action: MediaAction) = viewModelScope.launch { LiveMedia.control(getApplication(), action) }
 
     fun toggleLove() {
         val np = shownNowPlaying.value ?: return

@@ -119,6 +119,7 @@ import com.scrobblestats.app.ui.screens.InfoFieldsCard
 import com.scrobblestats.app.ui.screens.InfoFieldsScreen
 import com.scrobblestats.app.ui.screens.NotificationsCard
 import com.scrobblestats.app.ui.screens.PlayersScreen
+import com.scrobblestats.app.ui.screens.PlayerAppsCard
 import com.scrobblestats.app.ui.screens.QueueScreen
 import com.scrobblestats.app.ui.screens.RecentScreen
 import com.scrobblestats.app.ui.screens.ScrobbleCard
@@ -268,7 +269,11 @@ private fun LoggedIn(vm: MainViewModel, username: String) {
                 }
                 Sub.PLAYERS -> {
                     val scrobble by vm.scrobbleUi.collectAsStateWithLifecycle()
-                    PlayersScreen(scrobble.players, onBack = { sub = null }, onToggle = { p, a -> vm.setPlayerAllowed(p, a) }, onForget = { vm.forgetPlayer(it) })
+                    PlayersScreen(
+                        scrobble.players, scrobble.enabled, onBack = { sub = null },
+                        onToggle = { p, a -> vm.setPlayerAllowed(p, a) }, onControl = { p, a -> vm.setControlAllowed(p, a) },
+                        onForget = { vm.forgetPlayer(it) },
+                    )
                 }
                 Sub.INFO_FIELDS -> {
                     val disabled by vm.disabledInfo.collectAsStateWithLifecycle()
@@ -478,6 +483,7 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
                                         scrobble, onEnabled = { vm.setScrobbleEnabled(it) }, onAutoCorrect = { vm.setAutoCorrect(it) },
                                         onOpenPlayers = { onOpenSub(Sub.PLAYERS) }, onOpenQueue = { onOpenSub(Sub.QUEUE) },
                                     )
+                                    PlayerAppsCard(scrobble.players) { onOpenSub(Sub.PLAYERS) }
                                     InfoFieldsCard(disabledInfo) { onOpenSub(Sub.INFO_FIELDS) }
                                     NotificationsCard(reminder, weekly, { vm.setStreakReminder(it) }, { vm.setWeeklyReport(it) })
                                 },

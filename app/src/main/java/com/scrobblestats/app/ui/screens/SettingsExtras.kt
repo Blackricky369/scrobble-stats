@@ -422,24 +422,55 @@ private fun QueueEditDialog(q: QueuedScrobble, onDismiss: () -> Unit, onSave: (Q
 }
 
 @Composable
-fun PlayersScreen(players: List<PlayerApp>, onBack: () -> Unit, onToggle: (String, Boolean) -> Unit, onForget: (String) -> Unit) {
-    SubPage(stringResource(R.string.scrobble_players), onBack) {
+fun PlayersScreen(
+    players: List<PlayerApp>,
+    scrobbleOn: Boolean,
+    onBack: () -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+    onControl: (String, Boolean) -> Unit,
+    onForget: (String) -> Unit,
+) {
+    val accent = LocalAccent.current
+    SubPage(stringResource(R.string.player_apps_title), onBack) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Hint(stringResource(R.string.scrobble_players_explain)) }
+            item {
+                Hint(stringResource(R.string.player_apps_explain))
+                if (!scrobbleOn) Hint(stringResource(R.string.player_apps_scrobble_off))
+            }
             if (players.isEmpty()) item { EmptyHint(stringResource(R.string.scrobble_players_empty)) }
             items(players, key = { it.packageName }) { p ->
-                AppCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
+                AppCard(contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(p.label, color = Amoled.TextPrimary, fontWeight = FontWeight.Medium)
                             Text(p.packageName, color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton({ onForget(p.packageName) }) { Icon(Icons.Filled.Delete, stringResource(R.string.scrobble_players_forget), tint = Amoled.TextMuted) }
-                        Switch(p.allowed, { onToggle(p.packageName, it) }, colors = SwitchDefaults.colors(checkedTrackColor = LocalAccent.current, checkedThumbColor = Amoled.OnAccent))
+                    }
+                    Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.player_control), color = Amoled.TextSecondary, modifier = Modifier.weight(1f))
+                        Switch(p.control, { onControl(p.packageName, it) }, colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Amoled.OnAccent))
+                    }
+                    Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.player_scrobble), color = if (scrobbleOn) Amoled.TextSecondary else Amoled.TextMuted, modifier = Modifier.weight(1f))
+                        Switch(p.allowed, { onToggle(p.packageName, it) }, colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Amoled.OnAccent))
                     }
                 }
             }
         }
+    }
+}
+
+/** Always visible: which apps scrobble and which the play buttons (banner, widget) may control. */
+@Composable
+fun PlayerAppsCard(players: List<PlayerApp>, onOpen: () -> Unit) {
+    AppCard {
+        SectionTitle(stringResource(R.string.player_apps_title), stringResource(R.string.player_apps_sub))
+        LinkRow(
+            stringResource(R.string.player_apps_open),
+            stringResource(R.string.player_apps_value, players.count { it.control }, players.size),
+            onOpen,
+        )
     }
 }
 

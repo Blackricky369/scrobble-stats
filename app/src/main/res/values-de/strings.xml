@@ -476,7 +476,7 @@
     <string name="scrobble_battery_ok">Die Akku-Optimierung ist für diese App aus.</string>
     <string name="scrobble_autocorrect">Schreibweisen korrigieren</string>
     <string name="scrobble_autocorrect_sub">Entfernt Zusätze wie „feat. …“, „Remastered 2011“, „(Explicit)“ oder „- Topic“.</string>
-    <string name="scrobble_players">Player</string>
+    <string name="scrobble_players">Player-Apps</string>
     <string name="scrobble_players_value">%1$d von %2$d Apps freigegeben</string>
     <string name="scrobble_players_empty">Noch keine Musik-App hat bei eingeschaltetem Live-Modus etwas abgespielt.</string>
     <string name="scrobble_players_explain">Nur freigegebene Apps werden gescrobbelt. Neue Apps erscheinen hier, sobald sie etwas abspielen.</string>
@@ -520,13 +520,13 @@
     <string name="storage_images">Bild-Cache</string>
     <string name="storage_http">Netzwerk-Cache</string>
     <string name="storage_info">Song-Infos</string>
-    <string name="storage_log">Fehlerprotokoll</string>
+    <string name="storage_log">Protokoll</string>
     <string name="storage_clear">Cache leeren</string>
     <string name="storage_cleared">Cache geleert – deine Historie ist unverändert.</string>
     <string name="storage_entries">%1$s · %2$s Einträge</string>
-    <string name="errorlog_title">Fehlerprotokoll</string>
-    <string name="errorlog_sub">Bleibt auf dem Gerät – keine Analytics, nichts wird gesendet.</string>
-    <string name="errorlog_empty">Keine Fehler protokolliert.</string>
+    <string name="errorlog_title">Protokoll</string>
+    <string name="errorlog_sub">Fehler und Scrobble-Ereignisse („Läuft gerade“, gezählt, gesendet, nicht gezählt). Bleibt auf dem Gerät – keine Analytics, nichts wird gesendet.</string>
+    <string name="errorlog_empty">Noch nichts protokolliert.</string>
     <string name="errorlog_share">Teilen</string>
     <string name="errorlog_clear">Leeren</string>
     <string name="close">Schließen</string>
@@ -550,4 +550,12 @@
         <item quantity="one">%1$d Scrobble wartet</item>
         <item quantity="other">%1$d Scrobbles warten</item>
     </plurals>
+    <string name="player_apps_title">Player-Apps</string>
+    <string name="player_apps_sub">Welche Apps gescrobbelt und welche über die Play-Knöpfe gesteuert werden</string>
+    <string name="player_apps_open">Apps auswählen</string>
+    <string name="player_apps_value">%1$d von %2$d steuerbar</string>
+    <string name="player_apps_explain">„Steuern“: Die Knöpfe Play, Weiter und Zurück in der App und im Widget wirken nur auf diese Apps – eine ausgeschlossene App (z. B. für Hörbücher) wird nie gestartet. „Scrobbeln“: Nur diese Apps werden an Last.fm gesendet. Apps erscheinen hier, sobald sie bei eingeschaltetem Live-Modus etwas abgespielt haben.</string>
+    <string name="player_apps_scrobble_off">Scrobbeln ist ausgeschaltet – die „Scrobbeln“-Schalter wirken, sobald du es einschaltest.</string>
+    <string name="player_control">Steuern</string>
+    <string name="player_scrobble">Scrobbeln</string>
 </resources>

@@ -9,7 +9,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Local error log (files/errors.log). Never leaves the device unless the user shares it –
+ * Local log (files/errors.log): errors and – to see what scrobbling does – scrobble events. Never leaves the device unless the user shares it –
  * no analytics, no crash reporter. Rotates at [MAX_BYTES].
  */
 object ErrorLog {
@@ -27,6 +27,9 @@ object ErrorLog {
     }
 
     fun log(tag: String, message: String, error: Throwable? = null) = runCatching { write(tag, message, error) }
+
+    /** Normal event (not an error), e.g. "scrobble queued". */
+    fun info(tag: String, message: String) = runCatching { write("$tag/i", message, null) }
 
     @Synchronized private fun write(tag: String, message: String, error: Throwable?) {
         val f = file ?: return

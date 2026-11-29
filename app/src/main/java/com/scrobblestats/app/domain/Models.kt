@@ -342,8 +342,8 @@ data class TrackInfoUi(
     val error: String? = null,
 )
 
-/** A media app that played something while live mode was on. */
-data class PlayerApp(val packageName: String, val label: String, val allowed: Boolean)
+/** A media app that played something while live mode was on. [allowed]: scrobbled, [control]: buttons may control it. */
+data class PlayerApp(val packageName: String, val label: String, val allowed: Boolean, val control: Boolean = true)
 
 /** One year of "on this day". */
 data class OnThisDay(val yearsAgo: Int, val dateUts: Long, val scrobbles: Long, val topTracks: List<RankedItem>)

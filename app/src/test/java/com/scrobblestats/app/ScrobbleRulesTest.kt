@@ -73,7 +73,7 @@ class ScrobbleRulesTest {
         val t = PlaybackTracker("p")
         t.update(meta("A"), true, 0, 0)
         val e = t.update(meta("B"), true, 0, 50_000)     // skipped after 50 s
-        assertEquals(listOf(Event.NowPlaying(meta("B"))), e)
+        assertEquals(listOf(Event.NotCounted(meta("A"), 50_000, 100_000), Event.NowPlaying(meta("B"))), e)
         val e2 = t.update(meta("C"), true, 0, 160_000)    // B played 110 s → counts on switch
         assertTrue(e2[0] is Event.Scrobble && (e2[0] as Event.Scrobble).meta.track == "B")
         assertTrue(e2[1] is Event.NowPlaying)
@@ -102,5 +102,26 @@ class ScrobbleRulesTest {
         assertEquals(240_000L, t.msUntilThreshold(0))
         t.update(meta(durationMs = 120_000), true, 1_000, 1_000)
         assertEquals(59_000L, t.msUntilThreshold(1_000))
+    }
+
+    /** Typical player: next title arrives while buffering, playback starts a moment later. */
+    @Test fun titleChangeWhileBufferingStillReportsNowPlayingAndScrobbles() {
+        val t = PlaybackTracker("p")
+        t.update(meta("A"), true, 0, 0)
+        val atEnd = t.update(meta("A"), false, 200_000, 200_000)          // end of A: state leaves PLAYING
+        assertTrue(atEnd.single() is Event.Scrobble)                       // A counted
+        val buffering = t.update(meta("B"), false, 0, 200_500)             // B announced while buffering
+        assertTrue("no now playing before it plays", buffering.none { it is Event.NowPlaying })
+        val starts = t.update(meta("B"), true, 0, 201_000)                 // B starts
+        assertEquals(listOf(Event.NowPlaying(meta("B"))), starts)
+        assertTrue(t.update(meta("B"), true, 500, 201_500).isEmpty())     // only once
+        val s = t.tick(301_000).single() as Event.Scrobble
+        assertEquals("timestamp = start of playback", 201L, s.startedAtSec)
+    }
+
+    @Test fun trackStartedPausedReportsOnPlay() {
+        val t = PlaybackTracker("p")
+        assertTrue(t.update(meta(), false, 0, 0).isEmpty())
+        assertEquals(listOf(Event.NowPlaying(meta())), t.update(meta(), true, 0, 10_000))
     }
 }

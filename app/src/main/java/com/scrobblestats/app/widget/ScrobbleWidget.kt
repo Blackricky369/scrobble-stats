@@ -20,6 +20,7 @@ import com.scrobblestats.app.ScrobbleStatsApp
 import com.scrobblestats.app.domain.NowPlaying
 import com.scrobblestats.app.ui.components.fmt
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.ZoneId
@@ -40,11 +41,16 @@ class ScrobbleWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        when (intent.action) {
-            ACTION_REFRESH -> WidgetUpdater.enqueue(context)
-            ACTION_PLAY_PAUSE -> LiveMedia.control(context, MediaAction.PLAY_PAUSE)
-            ACTION_NEXT -> LiveMedia.control(context, MediaAction.NEXT)
-            ACTION_PREVIOUS -> LiveMedia.control(context, MediaAction.PREVIOUS)
+        val action = when (intent.action) {
+            ACTION_REFRESH -> { WidgetUpdater.enqueue(context); return }
+            ACTION_PLAY_PAUSE -> MediaAction.PLAY_PAUSE
+            ACTION_NEXT -> MediaAction.NEXT
+            ACTION_PREVIOUS -> MediaAction.PREVIOUS
+            else -> return
+        }
+        val pending = goAsync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            try { LiveMedia.control(context.applicationContext, action) } finally { pending.finish() }
         }
     }
 

@@ -477,7 +477,7 @@
     <string name="scrobble_battery_ok">Battery optimisation is off for this app.</string>
     <string name="scrobble_autocorrect">Clean up spellings</string>
     <string name="scrobble_autocorrect_sub">Removes additions like “feat. …”, “Remastered 2011”, “(Explicit)” or “- Topic”.</string>
-    <string name="scrobble_players">Players</string>
+    <string name="scrobble_players">Player apps</string>
     <string name="scrobble_players_value">%1$d of %2$d apps allowed</string>
     <string name="scrobble_players_empty">No media app has played anything yet while live mode was on.</string>
     <string name="scrobble_players_explain">Only allowed apps are scrobbled. New apps appear here as soon as they play something.</string>
@@ -521,13 +521,13 @@
     <string name="storage_images">Image cache</string>
     <string name="storage_http">Network cache</string>
     <string name="storage_info">Song infos</string>
-    <string name="storage_log">Error log</string>
+    <string name="storage_log">Log</string>
     <string name="storage_clear">Clear cache</string>
     <string name="storage_cleared">Cache cleared – your history is untouched.</string>
     <string name="storage_entries">%1$s · %2$s entries</string>
-    <string name="errorlog_title">Error log</string>
-    <string name="errorlog_sub">Stays on this device – no analytics, nothing is sent.</string>
-    <string name="errorlog_empty">No errors logged.</string>
+    <string name="errorlog_title">Log</string>
+    <string name="errorlog_sub">Errors and scrobble events (now playing, queued, sent, not counted). Stays on this device – no analytics, nothing is sent.</string>
+    <string name="errorlog_empty">Nothing logged yet.</string>
     <string name="errorlog_share">Share</string>
     <string name="errorlog_clear">Clear</string>
     <string name="close">Close</string>
@@ -551,4 +551,12 @@
         <item quantity="one">%1$d scrobble waiting</item>
         <item quantity="other">%1$d scrobbles waiting</item>
     </plurals>
+    <string name="player_apps_title">Player apps</string>
+    <string name="player_apps_sub">Which apps are scrobbled and which the play buttons may control</string>
+    <string name="player_apps_open">Choose apps</string>
+    <string name="player_apps_value">%1$d of %2$d can be controlled</string>
+    <string name="player_apps_explain">“Controls”: the play, next and back buttons in the app and the widget only act on these apps – an excluded app (e.g. an audiobook app) is never started. “Scrobble”: only these apps are sent to Last.fm. Apps appear here once they have played something while live mode is on.</string>
+    <string name="player_apps_scrobble_off">Scrobbling is switched off – the “Scrobble” switches take effect once you turn it on.</string>
+    <string name="player_control">Controls</string>
+    <string name="player_scrobble">Scrobble</string>
 </resources>

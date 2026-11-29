@@ -74,8 +74,9 @@ class ScrobbleRepository(
 
     /** "Now playing" is best effort: failures are ignored, nothing is queued. */
     suspend fun nowPlaying(meta: TrackMeta) {
-        val (_, key, secret, sk) = session() ?: return
+        val (_, key, secret, sk) = session() ?: run { ErrorLog.info("scrobble", "no Last.fm session – now playing not sent"); return }
         runCatching { client.updateNowPlaying(key, secret, sk, meta.artist, meta.track, meta.album, (meta.durationMs / 1000).toInt()) }
+            .onSuccess { ErrorLog.info("scrobble", "now playing: ${meta.artist} – ${meta.track}") }
             .onFailure { ErrorLog.log("scrobble", "now playing failed: ${it.message}") }
     }
 
@@ -93,6 +94,7 @@ class ScrobbleRepository(
     /** Sends everything that is pending. Called by [ScrobbleWorker]. */
     suspend fun submitPending(nowSec: Long = System.currentTimeMillis() / 1000): SubmitOutcome = lock.withLock {
         val (username, key, secret, sk) = session() ?: run {
+            if (queueDao.pending(1).isNotEmpty()) ErrorLog.info("scrobble", "no Last.fm session – queue waits")
             _status.value = _status.value.copy(needsSession = true)
             return SubmitOutcome.NO_SESSION
         }
@@ -133,6 +135,8 @@ class ScrobbleRepository(
                     }
                 }
                 if (accepted.isNotEmpty()) scrobbleDao.insertAll(accepted)
+                ErrorLog.info("scrobble", "sent ${send.size}: ${accepted.size} accepted" +
+                    send.zip(results).filter { !it.second.accepted }.joinToString("") { (q, r) -> "; refused ${q.artist} – ${q.track} (${r.ignoredMessage ?: r.ignoredCode})" })
             }
             _status.value = ScrobbleStatus(lastSubmitMs = System.currentTimeMillis())
             return SubmitOutcome.DONE
