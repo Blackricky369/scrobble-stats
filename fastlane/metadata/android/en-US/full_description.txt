@@ -1,4 +1,4 @@
-<p><b>Scrobble Stats</b> shows your Last.fm statistics in a native Android app. Your complete scrobble history is mirrored locally on the device, so every chart is fast and works offline.</p>
+<p><b>Scrobble Stats</b> is a native Android app for Last.fm. Use it for <b>statistics only</b> (username and a free API key are enough) or for <b>statistics and scrobbling</b> (sign in with web or mobile login right at the first start). Your complete scrobble history is mirrored locally on the device, so every chart is fast and works offline.</p>
 <ul>
 <li>Profile with a live "now playing" banner and key figures compared with the previous period</li>
 <li>Bubble chart of top artists, listening timeline, artist share donut</li>

@@ -4,30 +4,42 @@ release_source: https://github.com/Blackricky369/scrobble-stats
 match: '\.apk$'
 
 name: Scrobble Stats
-summary: Your Last.fm statistics – serverless, private, works offline
+summary: Last.fm statistics and scrobbler – serverless, private, works offline
 description: |
-  **Scrobble Stats** shows your Last.fm statistics in a native Android app.
-  Your complete scrobble history is mirrored locally, so every chart works offline.
+  **Scrobble Stats** is a native Android app for Last.fm. Use it for **statistics only**,
+  or for **statistics and scrobbling** – you choose at the first start.
 
+  **Two ways to use it**
+  - **Statistics only** – your username and a free Last.fm API key are enough; nothing is posted to your Last.fm profile.
+  - **Statistics + scrobbling** – also enter the shared secret of your API key and sign in with web login
+    (confirm in the browser) or mobile login. The app then scrobbles the music of the player apps you allow.
+  - A step-by-step guide with direct links helps you create the free API account. You can switch to scrobbling later in the settings.
+
+  **Statistics**
+  - Your complete scrobble history is mirrored locally, so every chart works offline
   - Live "now playing" banner, key figures compared with the previous period
   - Bubble chart, listening timeline, artist share, tag cloud of your genres
   - Genre radar: your genres vs. the average listener (worldwide or your country)
   - Listening rhythm by hour and weekday, top album cover grid
-  - Rankings with rank changes, detail pages for artists, albums and tracks
-  - Year in review to share, custom date ranges, home screen widget
-  - Export as CSV/JSON, other public profiles with music compatibility
-  - Streaks & milestones, fast resumable sync, widget with live mode
-  - English and German, screen reader support, AMOLED black or light theme with 8 accent colours
-  - Optional own scrobbling with offline queue, ♥ and playback controls in the app and widget
-  - Song infos from Deezer and Last.fm plus an on-device analysis of the preview
-  - Recently played with search across your history, "on this day", weekly report
+  - Rankings with rank changes and artist pictures, detail pages for artists, albums and tracks
+  - Year in review to share, custom date ranges, export as CSV/JSON
+  - Recently played with search across your whole history and "on this day"
+  - Streaks page with calendar heatmap, badges and reminder, weekly report
+  - Other public profiles with music compatibility
 
+  **Scrobbling & now playing**
+  - Scrobbles by the Last.fm rule (half the track or 4 minutes), sends "now playing"
+  - Offline queue you can view, correct and clear; duplicate detection for players that scrobble themselves
+  - Choose which player apps are scrobbled and controlled, automatic clean-up of "feat." / "Remastered"
+  - ♥ love and playback controls in the app and the home screen widget
+  - Song infos from Deezer and Last.fm plus an on-device analysis of the preview (loudness, peak, bass, lowest tone)
+
+  English and German, screen reader support, AMOLED black or light theme with 8 accent colours.
   No Google services, no tracking, no own server – only Last.fm and Deezer are contacted.
-  Works on stock Android and GrapheneOS.
-  Requires a free Last.fm API key. Not an official Last.fm app.
+  Works on stock Android 13+ and GrapheneOS. Not an official Last.fm app.
 license: MIT
 website: https://github.com/Blackricky369/scrobble-stats
-tags: [music, lastfm, statistics, privacy]
+tags: [music, lastfm, statistics, scrobbler, privacy]
 
 icon: ./assets/zapstore/icon.png
 images:
