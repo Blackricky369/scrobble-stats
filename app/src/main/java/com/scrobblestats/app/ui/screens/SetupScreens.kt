@@ -189,8 +189,10 @@ fun SettingsScreen(
     onSyncNow: () -> Unit,
     onResetData: () -> Unit,
     onExport: (ExportFormat) -> Unit,
-    onMobileLogin: (String, String) -> Unit,
-    onWebAuth: (String) -> Unit,
+    /** (secret, password, optional new API key of the same Last.fm app) */
+    onMobileLogin: (String, String, String) -> Unit,
+    /** (secret, optional new API key) */
+    onWebAuth: (String, String) -> Unit,
     onCompleteWebAuth: () -> Unit,
     onDisconnect: () -> Unit,
     onLogout: () -> Unit,
@@ -206,6 +208,7 @@ fun SettingsScreen(
     val color = LocalAccent.current
     var secret by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var newKey by rememberSaveable { mutableStateOf("") }
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
 
     Column(
@@ -295,10 +298,20 @@ fun SettingsScreen(
             } else {
                 Text(stringResource(R.string.session_explain), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
+                SessionGuide()
+                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     secret, { secret = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(if (hasApiSecret) R.string.api_secret_saved else R.string.api_secret)) },
                     visualTransformation = hidden, shape = RoundedCornerShape(14.dp), colors = appFieldColors(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    newKey, { newKey = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.session_new_key)) },
+                    supportingText = { Text(stringResource(R.string.session_new_key_hint), color = Amoled.TextMuted) },
+                    isError = newKey.isNotEmpty() && newKey.length != 32,
+                    shape = RoundedCornerShape(14.dp), colors = appFieldColors(),
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
@@ -307,12 +320,13 @@ fun SettingsScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
                 Spacer(Modifier.height(8.dp))
+                val keyOk = newKey.isEmpty() || newKey.length == 32
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ onMobileLogin(secret, password); password = "" }, Modifier.weight(1f), enabled = !session.busy && password.isNotEmpty(),
+                    Button({ onMobileLogin(secret, password, newKey); password = "" }, Modifier.weight(1f), enabled = !session.busy && password.isNotEmpty() && keyOk,
                         shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Amoled.OnAccent)) {
                         Text(stringResource(R.string.session_mobile_login))
                     }
-                    OutlinedButton({ onWebAuth(secret) }, Modifier.weight(1f), enabled = !session.busy, shape = RoundedCornerShape(12.dp)) {
+                    OutlinedButton({ onWebAuth(secret, newKey) }, Modifier.weight(1f), enabled = !session.busy && keyOk, shape = RoundedCornerShape(12.dp)) {
                         Text(stringResource(R.string.session_web_login), color = color)
                     }
                 }
@@ -352,6 +366,39 @@ fun SettingsScreen(
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** Step-by-step: where the API secret is and how to connect the session. */
+@Composable
+private fun SessionGuide() {
+    val color = LocalAccent.current
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.material3.Surface(shape = RoundedCornerShape(14.dp), color = Amoled.CardRaised, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.guide_title), color = color, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = color)
+            }
+            if (open) {
+                listOf(R.string.guide_1, R.string.guide_2, R.string.guide_3, R.string.guide_4, R.string.guide_5).forEachIndexed { i, res ->
+                    Row(Modifier.padding(top = 8.dp)) {
+                        Text("${i + 1}.", color = color, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+                        Text(stringResource(res), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ runCatching { uri.openUri("https://www.last.fm/api/accounts") } }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        Text(stringResource(R.string.guide_open_accounts), color = color, maxLines = 1)
+                    }
+                    OutlinedButton({ runCatching { uri.openUri("https://www.last.fm/api/account/create") } }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        Text(stringResource(R.string.guide_create), color = color, maxLines = 1)
+                    }
+                }
+            }
+        }
     }
 }
 

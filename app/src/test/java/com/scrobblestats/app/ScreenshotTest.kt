@@ -214,7 +214,7 @@ class ScreenshotTest {
         shot("en_6_settings", Locale.US) {
             SettingsScreen(creds.username, SyncStatus(localCount = 585, remoteTotal = 585, fullHistory = true, lastSyncMs = System.currentTimeMillis()),
                 true, null, false, SessionUi(), AccentScheme.NEON_BLUE, AppLanguage.ENGLISH,
-                {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {})
+                {}, {}, {}, {}, {}, {}, { _, _, _ -> }, { _, _ -> }, {}, {}, {})
         }
     }
     @Test @Config(qualifiers = "en-w400dp-h2000dp-xhdpi") fun friendEn() { ensureData()
@@ -405,7 +405,7 @@ class ScreenshotTest {
         )
         SettingsScreen(creds.username, SyncStatus(localCount = 585, remoteTotal = 585, fullHistory = true, lastSyncMs = System.currentTimeMillis()),
             true, creds.username, true, SessionUi(), AccentScheme.NEON_BLUE, AppLanguage.GERMAN,
-            {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {},
+            {}, {}, {}, {}, {}, {}, { _, _, _ -> }, { _, _ -> }, {}, {}, {},
             syncExtra = { SyncIntervalRow(3, true) {} },
             appearanceExtra = { AppearanceExtras(light, {}, setOf(Period.D7, Period.D30, Period.ALL)) {} },
             afterSync = {

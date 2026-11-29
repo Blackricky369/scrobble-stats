@@ -204,34 +204,54 @@ fun ScrobbleCard(
     onOpenQueue: () -> Unit,
 ) {
     val context = LocalContext.current
-    val accent = LocalAccent.current
     val live = rememberOnResume { com.scrobblestats.app.widget.LiveMedia.isEnabled(context) }
     val batteryOk = rememberOnResume {
         context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
     }
+    // Scrobbling can only be switched on when everything it needs is in place (switching off always works).
+    val ready = live && batteryOk && ui.hasSession
     AppCard {
         SectionTitle(stringResource(R.string.scrobble_title), stringResource(R.string.scrobble_sub))
-        SwitchRow(stringResource(R.string.scrobble_toggle), null, ui.enabled, onChange = onEnabled)
+        SwitchRow(stringResource(R.string.scrobble_toggle), if (!ready && !ui.enabled) stringResource(R.string.scrobble_requirements_hint) else null,
+            ui.enabled, enabled = ui.enabled || ready, onChange = onEnabled)
+        Spacer(Modifier.height(4.dp))
+        RequirementRow(stringResource(R.string.req_session), ui.hasSession, stringResource(R.string.req_session_fix), null)
+        RequirementRow(stringResource(R.string.req_live), live, stringResource(R.string.live_enable)) {
+            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, com.scrobblestats.app.widget.LiveMedia.component(context).flattenToString())
+            runCatching { context.startActivity(intent) }
+                .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
+        }
+        RequirementRow(stringResource(R.string.req_battery), batteryOk, stringResource(R.string.scrobble_battery_button)) {
+            runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }
+        if (ui.enabled && !ready) Hint(stringResource(R.string.scrobble_requirement_lost), warning = true)
+        Spacer(Modifier.height(4.dp))
         Hint(stringResource(R.string.scrobble_explain))
         if (ui.enabled) {
-            if (!live) Hint(stringResource(R.string.scrobble_needs_live), warning = true)
-            if (!ui.hasSession) Hint(stringResource(R.string.scrobble_needs_session), warning = true)
-            Spacer(Modifier.height(6.dp))
-            if (batteryOk) Hint(stringResource(R.string.scrobble_battery_ok)) else {
-                Hint(stringResource(R.string.scrobble_battery))
-                OutlinedButton(
-                    onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } },
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text(stringResource(R.string.scrobble_battery_button), color = accent) }
-            }
             Spacer(Modifier.height(6.dp))
             SwitchRow(stringResource(R.string.scrobble_autocorrect), stringResource(R.string.scrobble_autocorrect_sub), ui.autoCorrect, onChange = onAutoCorrect)
             HorizontalDivider(color = Amoled.Outline, modifier = Modifier.padding(vertical = 4.dp))
             LinkRow(stringResource(R.string.scrobble_players), stringResource(R.string.scrobble_players_value, ui.players.count { it.allowed }, ui.players.size), onOpenPlayers)
+            if (ui.players.none { it.allowed }) Hint(stringResource(R.string.scrobble_no_player_allowed), warning = true)
         }
         LinkRow(stringResource(R.string.scrobble_queue), if (ui.pending > 0) pluralStringResource(R.plurals.queue_count, ui.pending, ui.pending) else null, onOpenQueue)
         if (ui.status.needsSession) Hint(stringResource(R.string.queue_no_session), warning = true)
         else ui.status.lastError?.let { Hint(stringResource(R.string.queue_last_error, it), warning = true) }
+    }
+}
+
+/** One prerequisite: ✓ when fulfilled, otherwise a button that leads to the fix. */
+@Composable
+private fun RequirementRow(label: String, ok: Boolean, fixLabel: String, onFix: (() -> Unit)?) {
+    val accent = LocalAccent.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (ok) "✓" else "✗", color = if (ok) accent else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
+        Text(label, color = if (ok) Amoled.TextSecondary else Amoled.TextPrimary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (!ok) {
+            if (onFix != null) TextButton(onFix) { Text(fixLabel, color = accent) }
+            else Text(fixLabel, color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 8.dp).width(120.dp))
+        }
     }
 }
 
@@ -445,7 +465,7 @@ fun PlayersScreen(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Hint(stringResource(R.string.player_apps_explain))
-                if (!scrobbleOn) Hint(stringResource(R.string.player_apps_scrobble_off))
+                if (!scrobbleOn) Hint(stringResource(R.string.player_apps_scrobble_off), warning = true)
             }
             if (players.isEmpty()) item { EmptyHint(stringResource(R.string.scrobble_players_empty)) }
             items(players, key = { it.packageName }) { p ->
@@ -463,7 +483,9 @@ fun PlayersScreen(
                     }
                     Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.player_scrobble), color = if (scrobbleOn) Amoled.TextSecondary else Amoled.TextMuted, modifier = Modifier.weight(1f))
-                        Switch(p.allowed, { onToggle(p.packageName, it) }, colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Amoled.OnAccent))
+                        // only meaningful while scrobbling is on – greyed out otherwise
+                        Switch(p.allowed && scrobbleOn, { onToggle(p.packageName, it) }, enabled = scrobbleOn,
+                            colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Amoled.OnAccent))
                     }
                 }
             }

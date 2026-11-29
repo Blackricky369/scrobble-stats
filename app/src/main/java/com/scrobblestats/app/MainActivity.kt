@@ -169,6 +169,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        com.scrobblestats.app.widget.LiveMedia.ensureBound(this) // e.g. right after the permission was granted
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleAuthCallback(intent)
@@ -473,7 +478,7 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
                                     val name = "scrobbles-$username-${LocalDate.now()}.${f.extension}"
                                     if (f == ExportFormat.CSV) exportCsv.launch(name) else exportJson.launch(name)
                                 },
-                                onMobileLogin = vm::mobileLogin, onWebAuth = vm::startWebAuth,
+                                onMobileLogin = { s, p, k -> vm.mobileLogin(s, p, k) }, onWebAuth = { s, k -> vm.startWebAuth(s, k) },
                                 onCompleteWebAuth = { vm.completeWebAuth() }, onDisconnect = { vm.disconnectSession() },
                                 onLogout = { vm.logout() },
                                 syncExtra = { SyncIntervalRow(interval, autoSync) { vm.setSyncInterval(it) } },

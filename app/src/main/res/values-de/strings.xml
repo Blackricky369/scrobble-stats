@@ -196,7 +196,7 @@
     <string name="settings_privacy">Datenschutz</string>
     <string name="settings_privacy_text">Komplett serverlos und frei von Google Play Services: keine Analytics, kein Firebase. API-Key, Secret und Session-Key sind mit AES-256-GCM im Android-Keystore verschlüsselt. Die App verbindet sich nur per HTTPS mit Last.fm (API und Bilder) und Deezer (Song-Infos, Cover, Hörproben) – alle anderen Adressen sind gesperrt. Fehler werden nur lokal protokolliert.</string>
     <string name="logout_button">Abmelden &amp; lokale Daten löschen</string>
-    <string name="logout_confirm">Wirklich abmelden? Alle lokal gespeicherten Scrobbles werden gelöscht.</string>
+    <string name="logout_confirm">Wirklich abmelden? Alle lokal gespeicherten Scrobbles und die Warteschlange werden gelöscht. Einstellungen wie Player-Apps, Song-Infos und Aussehen bleiben.</string>
     <string name="logout">Abmelden</string>
     <string name="about_footer">Scrobble Stats %1$s · Daten von Last.fm · Keine offizielle Last.fm-App</string>
     <string name="sync_connecting">Verbinde mit Last.fm …</string>
@@ -211,7 +211,7 @@
     <string name="err_auth">Authentifizierung fehlgeschlagen: %1$s</string>
     <string name="err_user_not_found">Benutzer nicht gefunden</string>
     <string name="err_invalid_key">Ungültiger API-Key</string>
-    <string name="err_signature">Ungültige Signatur – API-Secret prüfen</string>
+    <string name="err_signature">Ungültige Signatur – API-Secret und API-Key passen nicht zusammen. Beide müssen von derselben Last.fm-API-Anwendung stammen.</string>
     <string name="err_token_not_authorized">Token wurde noch nicht im Browser bestätigt</string>
     <string name="err_key_suspended">API-Key wurde gesperrt</string>
     <string name="err_rate_limit">Rate-Limit erreicht – bitte kurz warten</string>
@@ -469,17 +469,12 @@
     <string name="scrobble_sub">Auf diesem Gerät gespielte Musik an Last.fm senden</string>
     <string name="scrobble_toggle">Selbst scrobbeln</string>
     <string name="scrobble_explain">Ein Song zählt nach der Hälfte seiner Länge oder nach 4 Minuten (Last.fm-Regel, nur Songs über 30 Sekunden). „Läuft gerade“ wird gemeldet und doppelte Scrobbles werden erkannt – auch wenn der Player selbst scrobbelt. Ohne Netz werden Scrobbles gesammelt und später gesendet; Last.fm nimmt sie bis etwa 14 Tage an.</string>
-    <string name="scrobble_needs_live">Benötigt den Live-Modus (siehe unten).</string>
-    <string name="scrobble_needs_session">Benötigt eine Last.fm-Sitzung mit API-Secret (siehe „Last.fm-Sitzung“).</string>
-    <string name="scrobble_battery">Für zuverlässiges Scrobbeln Scrobble Stats von der Akku-Optimierung ausnehmen.</string>
     <string name="scrobble_battery_button">Akku-Einstellungen</string>
-    <string name="scrobble_battery_ok">Die Akku-Optimierung ist für diese App aus.</string>
     <string name="scrobble_autocorrect">Schreibweisen korrigieren</string>
     <string name="scrobble_autocorrect_sub">Entfernt Zusätze wie „feat. …“, „Remastered 2011“, „(Explicit)“ oder „- Topic“.</string>
     <string name="scrobble_players">Player-Apps</string>
     <string name="scrobble_players_value">%1$d von %2$d Apps freigegeben</string>
     <string name="scrobble_players_empty">Noch keine Musik-App hat bei eingeschaltetem Live-Modus etwas abgespielt.</string>
-    <string name="scrobble_players_explain">Nur freigegebene Apps werden gescrobbelt. Neue Apps erscheinen hier, sobald sie etwas abspielen.</string>
     <string name="scrobble_players_forget">Entfernen</string>
     <string name="scrobble_queue">Warteschlange</string>
     <string name="queue_empty">Nichts offen – alles wurde gesendet.</string>
@@ -555,7 +550,7 @@
     <string name="player_apps_open">Apps auswählen</string>
     <string name="player_apps_value">%1$d von %2$d steuerbar</string>
     <string name="player_apps_explain">„Steuern“: Die Knöpfe Play, Weiter und Zurück in der App und im Widget wirken nur auf diese Apps – eine ausgeschlossene App (z. B. für Hörbücher) wird nie gestartet. „Scrobbeln“: Nur diese Apps werden an Last.fm gesendet. Apps erscheinen hier, sobald sie bei eingeschaltetem Live-Modus etwas abgespielt haben.</string>
-    <string name="player_apps_scrobble_off">Scrobbeln ist ausgeschaltet – die „Scrobbeln“-Schalter wirken, sobald du es einschaltest.</string>
+    <string name="player_apps_scrobble_off">Scrobbeln ist in den Einstellungen ausgeschaltet – die „Scrobbeln“-Schalter sind inaktiv, bis du es einschaltest.</string>
     <string name="player_control">Steuern</string>
     <string name="player_scrobble">Scrobbeln</string>
     <string name="queue_sent_result">Gesendet – %1$d von Last.fm angenommen.</string>
@@ -563,4 +558,22 @@
     <string name="queue_no_session_short">keine Last.fm-Sitzung</string>
     <string name="queue_failed">Nicht gesendet: %1$s – wird automatisch erneut versucht.</string>
     <string name="queue_last_attempt">Letzter Versuch %1$s: %2$s</string>
+    <string name="scrobble_requirements_hint">Lässt sich einschalten, sobald alle drei Punkte unten abgehakt sind.</string>
+    <string name="scrobble_requirement_lost">Eine Voraussetzung fehlt – Scrobbeln funktioniert erst wieder, wenn sie erfüllt ist.</string>
+    <string name="scrobble_no_player_allowed">Noch keine Player-App freigegeben – schalte unter „Player-Apps“ bei deiner Musik-App „Scrobbeln“ ein.</string>
+    <string name="req_session">Last.fm-Sitzung verbunden</string>
+    <string name="req_session_fix">siehe „Last.fm-Sitzung“ unten</string>
+    <string name="req_live">Live-Modus an</string>
+    <string name="req_battery">Akku-Optimierung aus (uneingeschränkt)</string>
+    <string name="session_new_key">API-Key (optional)</string>
+    <string name="session_new_key_hint">Nur, wenn der Secret zu einer anderen Last.fm-API-Anwendung gehört als dein bisheriger Key. Deine Historie bleibt erhalten.</string>
+    <string name="guide_title">Wie bekomme ich den API-Secret?</string>
+    <string name="guide_1">Öffne auf last.fm deine API-Anwendungen (Knopf unten) und melde dich an.</string>
+    <string name="guide_2">Tippe auf den Namen deiner Anwendung. Die Details zeigen „API key“ und „Shared secret“ – der Shared secret ist der API-Secret.</string>
+    <string name="guide_3">Kein Secret zu sehen? Lege eine neue API-Anwendung an (zweiter Knopf). Last.fm zeigt danach sofort Key und Secret – notiere beide, sie gehören zusammen.</string>
+    <string name="guide_4">Trage unten den Secret ein. Gehört er zu einer neuen Anwendung, trage auch deren API-Key ein.</string>
+    <string name="guide_5">Tippe auf „Mobile-Login“ (mit deinem Last.fm-Passwort, es wird nicht gespeichert) oder „Web-Login“ (im Browser bestätigen). Fertig, wenn „Verbunden als …“ erscheint.</string>
+    <string name="guide_open_accounts">Meine API-Apps</string>
+    <string name="guide_create">Neue API-App</string>
+
 </resources>

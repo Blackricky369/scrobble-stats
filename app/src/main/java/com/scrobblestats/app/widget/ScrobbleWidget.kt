@@ -62,6 +62,15 @@ class ScrobbleWidget : AppWidgetProvider() {
     }
 }
 
+/** After an update of this app: bind the live mode again and send waiting scrobbles. */
+class UpdateReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        LiveMedia.ensureBound(context)
+        com.scrobblestats.app.scrobble.ScrobbleWorker.enqueue(context, delaySec = 10)
+    }
+}
+
 class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         WidgetUpdater.update(applicationContext)

@@ -66,6 +66,16 @@ object LiveMedia {
     fun component(context: Context) = ComponentName(context, MediaWatcherService::class.java)
 
     /**
+     * After an app update Android often leaves the listener unbound until the permission is toggled
+     * or the phone restarts – ask the system to bind it again (no-op when it is already connected).
+     */
+    fun ensureBound(context: Context) {
+        if (!isEnabled(context)) return
+        runCatching { NotificationListenerService.requestRebind(component(context)) }
+            .onFailure { ErrorLog.log("live", "rebind failed", it) }
+    }
+
+    /**
      * Play/pause, next, previous – only for apps the user allows (settings → player apps).
      *  1. live mode on: the playing (else the paused) session of an allowed app
      *  2. otherwise a media button sent directly to the last allowed app that played
@@ -141,7 +151,9 @@ class MediaWatcherService : NotificationListenerService() {
     @Volatile private var allowed: Set<String> = emptySet()
     @Volatile private var autoCorrect = true
     @Volatile private var controlBlocked: Set<String> = emptySet()
-    private val seen = HashSet<String>()
+    /** Mirror of the stored player list – re-filled after a logout/restore clears it. */
+    @Volatile private var seen: Set<String> = emptySet()
+    private var seenJob: Job? = null
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> attach(list.orEmpty()) }
 
@@ -160,6 +172,8 @@ class MediaWatcherService : NotificationListenerService() {
                 evaluate()
             }
         }
+        seenJob?.cancel()
+        seenJob = scope.launch { settings.seenPlayers.collect { stored -> seen = stored } }
         runCatching { msm.addOnActiveSessionsChangedListener(sessionsListener, component) }
         attach(runCatching { msm.getActiveSessions(component) }.getOrDefault(emptyList()))
         ErrorLog.info("live", "live mode connected, ${controllers.size} media session(s)")
@@ -168,6 +182,7 @@ class MediaWatcherService : NotificationListenerService() {
     override fun onListenerDisconnected() {
         runCatching { sessions?.removeOnActiveSessionsChangedListener(sessionsListener) }
         settingsJob?.cancel()
+        seenJob?.cancel()
         // Finish running plays: a track that already reached its threshold is still scrobbled.
         val now = System.currentTimeMillis()
         trackers.values.forEach { handle(it.update(null, false, -1, now)) }
@@ -256,7 +271,11 @@ class MediaWatcherService : NotificationListenerService() {
             val token = c.sessionToken
             val isPlaying = c.playbackState?.state == PlaybackState.STATE_PLAYING
             val raw = metaOf(c)
-            if (isPlaying && raw != null && seen.add(pkg)) scope.launch { runCatching { settings.markPlayerSeen(pkg) } }
+            // every app with a media session (playing or paused) shows up in the player list
+            if (raw != null && pkg != packageName && pkg !in seen) {
+                seen = seen + pkg
+                scope.launch { runCatching { settings.markPlayerSeen(pkg) } }
+            }
             if (!scrobbleOn || pkg !in allowed) { trackers.remove(token); return@forEach }
             val m = raw?.let { if (autoCorrect) ScrobbleRules.correct(it) else it }
             val tracker = trackers.getOrPut(token) { PlaybackTracker(pkg) }

@@ -31,6 +31,7 @@ class ScrobbleStatsApp : Application(), SingletonImageLoader.Factory {
         container = AppContainer(this)
         SyncWorker.ensureChannel(this)
         Reports.ensureChannel(this)
+        com.scrobblestats.app.widget.LiveMedia.ensureBound(this)
         if (com.scrobblestats.app.widget.WidgetUpdater.hasWidgets(this)) com.scrobblestats.app.widget.WidgetUpdater.schedule(this)
         appScope.launch {
             val settings = container.settings

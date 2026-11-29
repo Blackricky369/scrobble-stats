@@ -530,14 +530,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun str(id: Int, vararg args: Any) = getApplication<Application>().getString(id, *args)
 
-    fun mobileLogin(apiSecret: String, password: String) {
+    /** A key typed in the session card (a new Last.fm app whose secret the user has), else the current one. */
+    private fun keyFor(newKey: String, creds: Credentials) = newKey.trim().takeIf { it.length == 32 } ?: creds.apiKey
+
+    fun mobileLogin(apiSecret: String, password: String, newKey: String = "") {
         val creds = currentCreds() ?: return
         viewModelScope.launch {
             _session.value = SessionUi(busy = true)
             try {
                 val secret = apiSecret.trim().ifEmpty { settings.apiSecret() ?: "" }
                 require(secret.isNotEmpty()) { str(R.string.session_secret_missing) }
-                val (name, key) = container.lastFm.mobileSession(creds.apiKey, secret, creds.username, password)
+                val apiKey = keyFor(newKey, creds)
+                val (name, key) = container.lastFm.mobileSession(apiKey, secret, creds.username, password)
+                // same username → the local history is kept when the key changes
+                if (apiKey != creds.apiKey) settings.saveCredentials(creds.username, apiKey, secret)
                 settings.saveApiSecret(secret)
                 settings.saveSession(name, key)
                 _session.value = SessionUi(message = str(R.string.session_connected_as, name))
@@ -549,17 +555,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun startWebAuth(apiSecret: String) {
+    fun startWebAuth(apiSecret: String, newKey: String = "") {
         val creds = currentCreds() ?: return
         viewModelScope.launch {
             _session.value = SessionUi(busy = true)
             try {
                 val secret = apiSecret.trim().ifEmpty { settings.apiSecret() ?: "" }
                 require(secret.isNotEmpty()) { str(R.string.session_secret_missing) }
+                val apiKey = keyFor(newKey, creds)
+                val token = container.lastFm.authToken(apiKey, secret) // fails right here if key and secret don't match
+                if (apiKey != creds.apiKey) settings.saveCredentials(creds.username, apiKey, secret)
                 settings.saveApiSecret(secret)
-                val token = container.lastFm.authToken(creds.apiKey, secret)
                 _session.value = SessionUi(pendingToken = token, message = str(R.string.session_confirm_in_browser))
-                _openUrl.tryEmit(container.lastFm.webAuthUrl(creds.apiKey, token))
+                _openUrl.tryEmit(container.lastFm.webAuthUrl(apiKey, token))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _session.value = SessionUi(error = errors.of(e))
@@ -569,11 +577,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Called on the deep-link callback (scrobblestats://auth?token=…) or manually. */
     fun completeWebAuth(token: String? = null) {
-        val creds = currentCreds() ?: return
         val t = token ?: _session.value.pendingToken ?: return
         viewModelScope.launch {
             _session.value = _session.value.copy(busy = true, error = null)
             try {
+                val creds = settings.currentCredentials() ?: return@launch // may carry a key changed in startWebAuth
                 val secret = settings.apiSecret() ?: error(str(R.string.session_secret_missing))
                 val (name, key) = container.lastFm.webSession(creds.apiKey, secret, t)
                 val shown = name.ifBlank { creds.username }

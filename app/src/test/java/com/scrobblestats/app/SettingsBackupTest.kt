@@ -43,9 +43,12 @@ class SettingsBackupTest {
         val json = s.exportSettings().toString()
         assertFalse("no credentials in the backup", json.contains("api_key") || json.contains("session"))
 
-        s.logout() // clears everything except appearance
+        s.logout() // clears the account, keeps device settings
         assertFalse(s.scrobbleEnabled.first())
+        assertTrue(s.friends.first().isEmpty())
         assertEquals(AccentScheme.GOLD, s.accent.first())
+        assertEquals(setOf("org.example.player"), s.allowedPlayers.first())
+        assertEquals(setOf(InfoField.BPM, InfoField.ISRC), s.disabledInfo.first())
 
         val n = s.importSettings(Json.parseToJsonElement(json) as JsonObject)
         assertTrue(n >= 12)

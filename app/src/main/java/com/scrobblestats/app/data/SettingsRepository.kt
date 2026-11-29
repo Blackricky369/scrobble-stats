@@ -336,16 +336,23 @@ class SettingsRepository(private val context: Context) {
         context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit { putBoolean("light_mode", light) }
     }
 
+    /**
+     * Removes everything account-related (credentials, session, sync state, friends, scrobbling switch).
+     * Device settings – appearance, time ranges, player apps, song infos, sync interval – stay.
+     */
     suspend fun logout() {
         context.dataStore.edit { p ->
-            // appearance survives a logout, everything account-related is removed
+            val keepBool = listOf(K.LIGHT_MODE, K.AUTO_SYNC, K.AUTO_CORRECT, K.STREAK_REMINDER, K.WEEKLY_REPORT).mapNotNull { k -> p[k]?.let { kotlin.Pair(k, it) } }
+            val keepSets = listOf(K.VISIBLE_PERIODS, K.PLAYERS_ALLOWED, K.PLAYERS_SEEN, K.CONTROL_BLOCKED, K.INFO_DISABLED).mapNotNull { k -> p[k]?.let { kotlin.Pair(k, it) } }
             val accent = p[K.ACCENT]
-            val light = p[K.LIGHT_MODE]
-            val periods = p[K.VISIBLE_PERIODS]
+            val interval = p[K.SYNC_INTERVAL_H]
+            val lastPlayer = p[K.LAST_PLAYER]
             p.clear()
+            keepBool.forEach { (k, v) -> p[k] = v }
+            keepSets.forEach { (k, v) -> p[k] = v }
             accent?.let { p[K.ACCENT] = it }
-            light?.let { p[K.LIGHT_MODE] = it }
-            periods?.let { p[K.VISIBLE_PERIODS] = it }
+            interval?.let { p[K.SYNC_INTERVAL_H] = it }
+            lastPlayer?.let { p[K.LAST_PLAYER] = it }
         }
     }
 
