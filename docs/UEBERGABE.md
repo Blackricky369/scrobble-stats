@@ -1,14 +1,14 @@
-# Übergabe – Stand 29.11.2026 (Version 1.4.0 in Arbeit)
+# Übergabe – Stand 29.11.2026 (Version 1.4.0 – Release)
 
 Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Datei.
 
 ## Wo wir stehen
 
-- Branch: **`ccr-d039be0f-2w9r7l`** (noch **nicht** in `main` gemergt), letzter Commit siehe `git log`.
+- Branch: **`ccr-d039be0f-2w9r7l`**, Release-Commit = Ziel des Tags **`v1.4.0`** (wird ohne Squash/Rebase nach `main` übernommen).
 - Version im Code: **1.4.0 / versionCode 6**, Changelogs DE/EN liegen in `fastlane/metadata/android/*/changelogs/6.txt`.
-- Alle 25 Punkte des 1.4-Plans sind umgesetzt (Liste unten). 99 Unit-Tests grün (inkl. Live-Tests,
+- Alle 25 Punkte des 1.4-Plans sind umgesetzt (Liste unten). 101 Unit-Tests grün (inkl. Live-Tests,
   Screenshots), Lint 0 Fehler.
-- Test-APK 3 lief im Langzeittest gut. In Arbeit: **Test-APK 4** mit den Korrekturen aus dem Abschnitt „Test-APK 4“ unten.
+- Test-APK 4 (Korrekturen siehe Abschnitt „Test-APK 4“) vom Nutzer abgenommen → reproduzierbarer Release 1.4.0.
 
 ## Arbeitsweise mit dem Nutzer (wichtig)
 
@@ -72,8 +72,9 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
 
 ## Offen / als Nächstes
 
-1. Rückmeldung zu Test-APK 4 abwarten (Protokoll: Einstellungen → Speicher → Protokoll).
+1. Release 1.4.0 abschließen, falls noch offen: `main` enthält den Tag-Commit `v1.4.0`, GitHub-Release mit
+   `ScrobbleStats-1.4.0.apk` und Changelog, danach Zapstore (`zsp publish`).
 2. Kleinigkeiten (optional): Lint-Hinweise „PluralsCandidate“ bei einigen Texten.
-3. Danach Release-Ablauf (siehe oben) und README-Screenshots/Store-Bilder ggf. um neue Ansichten ergänzen
+3. README-Screenshots/Store-Bilder ggf. um neue Ansichten ergänzen
    (`ScreenshotTest` erzeugt sie bereits: `app/build/screenshots/de_10…de_18`, `en_10…en_18`).
 4. F-Droid-Antrag frühestens Ende Februar 2027 (siehe Archiv `F-Droid/`), Rezept dann auf 1.4.0 aktualisieren.

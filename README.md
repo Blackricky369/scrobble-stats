@@ -36,7 +36,7 @@
 - **Genre-Profil als Netzdiagramm**: deine Genres im Vergleich zum Durchschnitt (weltweit oder dein Land), mit Prozentangaben
 - **Serien & Meilensteine**: aktuelle und längste Hör-Serie, dein 1., 100., 1.000. Scrobble …
 - **Hör-Rhythmus** nach Uhrzeit und Wochentag, **Top-Alben** als Cover-Raster
-- **Ranglisten** mit Suche, Sortierung und Rangänderungen (▲3 / ▼2 / NEU)
+- **Ranglisten** mit Suche, Sortierung und Rangänderungen (▲3 / ▼2 / NEU), **Künstlerbilder** von Deezer (abschaltbar)
 - **Detailseiten** für Künstler, Alben und Songs: Verlauf, erstes/letztes Hören, Top-Songs, Infos von Last.fm
 - **Jahresrückblick** zum Durchwischen und als Bild teilen
 - Zeiträume 7 / 30 / 60 Tage, 3 / 6 / 9 / 12 Monate, gesamte Zeit **und eigener Zeitraum**
@@ -55,7 +55,7 @@
 ## Datenschutz
 
 - **Keine Google Play Services**, kein Firebase, keine Analytics – läuft auf Stock Android und GrapheneOS
-- **Kein eigener Server**: Die App spricht nur per HTTPS mit der offiziellen Last.fm-API und – für Song-Infos – mit der öffentlichen Deezer-API; alle anderen Adressen sind in der App gesperrt
+- **Kein eigener Server**: Die App spricht nur per HTTPS mit der offiziellen Last.fm-API und – für Song-Infos und Künstlerbilder – mit der öffentlichen Deezer-API; alle anderen Adressen sind in der App gesperrt
 - Die komplette Scrobble-Historie wird lokal in einer Room-Datenbank gespiegelt – alle Auswertungen funktionieren offline
 - API-Key, API-Secret und Session-Key werden mit AES-256-GCM im Android-Keystore verschlüsselt
 - Der optionale Live-Modus liest nur Titel, Interpret, Album und Länge des gerade laufenden Songs (Medien-Sitzung), niemals Benachrichtigungen
@@ -69,10 +69,10 @@
    - **[Zapstore](https://zapstore.dev/apps/com.scrobblestats.app)** – mit automatischen Updates
    - **APK** aus den [Releases](../../releases/latest) herunterladen
    - **[Obtainium](https://obtainium.imranr.dev/)** mit der Adresse dieses Repositorys – mit automatischen Updates
-2. Kostenlosen Last.fm-API-Key erstellen: <https://www.last.fm/api/account/create>
-3. In der App Benutzername und API-Key eingeben – fertig
+2. Kostenlosen Last.fm-API-Zugang erstellen: <https://www.last.fm/api/account/create> (die App erklärt jeden Schritt)
+3. In der App Benutzername, API-Key und Shared secret eingeben und **Web-Login** (Bestätigung im Browser) oder **Mobile-Login** (Last.fm-Passwort) wählen – danach kann die App sofort scrobbeln
 
-Optional kann in den Einstellungen eine Last.fm-Session (Mobile- oder Web-Login) verbunden werden; dafür wird das API-Secret des Keys benötigt. Die Session braucht man zum Scrobbeln und für ♥.
+Nur Statistiken ohne Scrobbeln? Dann reichen Benutzername und API-Key; die Anmeldung lässt sich später in den Einstellungen nachholen.
 
 ## Selbst bauen
 
@@ -118,15 +118,16 @@ chart works offline. Song infos come from the public Deezer API; every other hos
 bubble chart of top artists · listening timeline · artist share donut · personal **tag cloud** ·
 **genre radar vs. the average listener** · listening rhythm by hour and weekday · top album cover grid · rankings with rank changes ·
 **detail pages** for artists, albums and tracks · **year in review** to share · custom date ranges ·
-home screen **widget** with live mode · **export** as CSV/JSON · other public profiles with **music compatibility** · streaks & milestones · fast parallel sync · English & German ·
+artist pictures from Deezer (optional) · home screen **widget** with live mode · **export** as CSV/JSON · other public profiles with **music compatibility** · streaks & milestones · fast parallel sync · English & German ·
 screen reader support · AMOLED black or **light theme** with 8 accent colours ·
 **scrobble yourself** (optional, Last.fm rules, now playing, duplicate check, offline queue, player choice, auto-correct) ·
 **♥ love** and **playback controls** in the banner and widget · **song infos** from Deezer, Last.fm and an on-device analysis of the preview
 (loudness, peak, bass share, lowest tone), each switchable and cached offline · **recently played** with **search** and **on this day** ·
 streaks page with calendar heatmap, badges and evening reminder · weekly report · settings backup · storage overview.
 
-**Install:** get it on [Zapstore](https://zapstore.dev/apps/com.scrobblestats.app), via Obtainium, or grab the APK from [Releases](../../releases/latest); then create a free API key at
-<https://www.last.fm/api/account/create> and enter it together with your username.
+**Install:** get it on [Zapstore](https://zapstore.dev/apps/com.scrobblestats.app), via Obtainium, or grab the APK from [Releases](../../releases/latest); then create a free API account at
+<https://www.last.fm/api/account/create> (the app guides you through it) and enter username, API key and shared secret – web or mobile login
+connects the session for scrobbling right away. For statistics only, username and API key are enough.
 The app is available in English and German.
 
 **Build:** see *Selbst bauen* above – `./gradlew assembleRelease`.
