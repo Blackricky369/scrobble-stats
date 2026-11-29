@@ -474,13 +474,22 @@ class StatsRepository(
             return Triple(current, longest, longestEnd)
         }
 
+        /** Below this many scrobbles (top artists) a taste comparison says nothing. */
+        const val COMPAT_MIN_PLAYS = 10L
+
+        /** Both sides need some scrobbles and at least one artist with genre tags. */
+        fun hasCompatData(artists: List<RankedItem>, profile: GenreProfile): Boolean =
+            artists.sumOf { it.plays.coerceAtLeast(0) } >= COMPAT_MIN_PLAYS && profile.shares.values.sum() > 0.0
+
         /**
          * Pure – unit tested. 60 % genre overlap + 40 % artist overlap (square-rooted, because two
-         * people rarely share more than a small part of their artists).
+         * people rarely share more than a small part of their artists). Null when one side has too
+         * little data – an empty profile would otherwise still score 50 % on genres.
          */
         fun compatibility(
             mineArtists: List<RankedItem>, theirArtists: List<RankedItem>, mine: GenreProfile, theirs: GenreProfile,
-        ): Compatibility {
+        ): Compatibility? {
+            if (!hasCompatData(mineArtists, mine) || !hasCompatData(theirArtists, theirs)) return null
             val genreMatch = 1.0 - 0.5 * com.scrobblestats.app.domain.Genre.entries.sumOf { kotlin.math.abs(mine.share(it) - theirs.share(it)) }
             fun shares(list: List<RankedItem>): Map<String, Double> {
                 val top = list.filter { it.plays > 0 }.take(100)

@@ -141,13 +141,11 @@
     <string name="friend_note">Live from Last.fm. History and listening rhythm are only available for your own account.</string>
     <string name="range_title">Choose a period</string>
     <string name="setup_tagline">Your Last.fm statistics – local &amp; private</string>
-    <string name="setup_connect">Connect account</string>
-    <string name="setup_connect_sub">Username and your own Last.fm API key</string>
+    <string name="setup_connect">Step 2: Connect account</string>
+    <string name="setup_connect_sub">Username, API key and shared secret</string>
     <string name="setup_username">Last.fm username</string>
     <string name="setup_api_key">API key (32 characters)</string>
-    <string name="setup_api_key_hint">Create one for free at last.fm/api/account/create</string>
-    <string name="setup_optional_session">Optional: Last.fm session login</string>
-    <string name="setup_session_explain">With API secret and password a session key is created via auth.getMobileSession. The password is never stored; key, secret and session are encrypted in the Android Keystore.</string>
+    <string name="setup_api_key_hint">Listed as “API key” in your API application</string>
     <string name="api_secret">API secret</string>
     <string name="api_secret_saved">API secret (saved)</string>
     <string name="setup_password">Last.fm password</string>
@@ -577,4 +575,29 @@
     <string name="guide_open_accounts">My API apps</string>
     <string name="guide_create">New API app</string>
 
+    <string name="setup_guide_title">Step 1: Get a free API account</string>
+    <string name="setup_guide_sub">Once, takes about 2 minutes. Already have an API key and shared secret? Go straight to step 2.</string>
+    <string name="setup_guide_1">Open the Last.fm form “Create API account” and sign in with your Last.fm account:</string>
+    <string name="setup_guide_2">Fill it in: “Contact email” = your email, “Application name” = e.g. Scrobble Stats. “Application description” and “Application homepage” may stay empty. As “Callback URL” enter this (long-press to copy):</string>
+    <string name="setup_guide_3">Tap “Submit”. Last.fm now shows “API key” and “Shared secret” – both are 32 characters long and belong together. Copy them (long-press) into the fields below.</string>
+    <string name="setup_guide_4">Already have an API application? You can find key and secret here at any time (tap the application name):</string>
+    <string name="setup_guide_5">Choose below how to sign in. Web login: Last.fm opens in the browser, tap “Yes, allow access” there and return to the app. Mobile login: enter your Last.fm password directly. The app can scrobble right away.</string>
+    <string name="setup_secret">Shared secret (32 characters)</string>
+    <string name="setup_secret_hint">Needed for scrobbling. Stored encrypted on this device.</string>
+    <string name="setup_method">Sign-in for scrobbling</string>
+    <string name="setup_method_web">Web login (recommended)</string>
+    <string name="setup_method_web_sub">You confirm in the browser on Last.fm – your password is only entered there.</string>
+    <string name="setup_method_mobile">Mobile login</string>
+    <string name="setup_method_mobile_sub">With your Last.fm password directly in the app. It is never stored.</string>
+    <string name="setup_method_stats">Statistics only</string>
+    <string name="setup_method_stats_sub">No scrobbling, no secret needed. You can sign in later in the settings.</string>
+    <string name="setup_password_hint">Only used to sign in, never stored.</string>
+    <string name="setup_connect_web">Continue to Last.fm</string>
+    <string name="setup_browser_wait">Confirm in the browser with “Yes, allow access”, then return to the app – sign-in completes automatically. If not, tap the button.</string>
+    <string name="setup_browser_reopen">Open browser again</string>
+    <string name="setup_error_secret">Please enter the 32-character shared secret – or choose “Statistics only”.</string>
+    <string name="setup_error_password">Please enter your Last.fm password.</string>
+    <string name="compat_too_few">%1$s has too few scrobbles for a comparison yet.</string>
+    <string name="deezer_images">Pictures from Deezer</string>
+    <string name="deezer_images_sub">Artist pictures and missing covers – Last.fm no longer provides artist pictures.</string>
 </resources>

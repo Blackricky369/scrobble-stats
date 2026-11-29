@@ -47,7 +47,7 @@ fun AlbumGrid(albums: List<RankedItem>, columns: Int = 3, max: Int = 15, onOpen:
                             .clearAndSetSemantics { contentDescription = description }
                             .then(if (onOpen != null) Modifier.clickable { onOpen(album) } else Modifier)
                     ) {
-                        Artwork(album.imageUrl, album.name, Modifier.fillMaxSize())
+                        Artwork(album.imageUrl, album.name, Modifier.fillMaxSize(), lookup = album.artKey())
                         Box(
                             Modifier.fillMaxSize().background(
                                 Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.88f))

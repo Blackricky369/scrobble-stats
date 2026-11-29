@@ -177,7 +177,7 @@ private fun GenreRow(g: Genre, me: Double, avg: Double?, highlighted: Boolean) {
 
 /** Taste match with another user (friend profile). */
 @Composable
-fun CompatibilityCard(c: Compatibility?, loading: Boolean, friendName: String) {
+fun CompatibilityCard(c: Compatibility?, loading: Boolean, friendName: String, tooFew: Boolean = false) {
     val accent = LocalAccent.current
     AppCard {
         SectionTitle(stringResource(R.string.compat_title), stringResource(R.string.compat_sub, friendName))
@@ -211,6 +211,7 @@ fun CompatibilityCard(c: Compatibility?, loading: Boolean, friendName: String) {
                 GenreRadar(c.mine, c.theirs, stringResource(R.string.genre_you), friendName, selected) { selected = it }
             }
             loading -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = accent, trackColor = Amoled.Outline)
+            tooFew -> Text(stringResource(R.string.compat_too_few, friendName), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodyMedium)
             else -> EmptyHint(stringResource(R.string.empty_data))
         }
     }

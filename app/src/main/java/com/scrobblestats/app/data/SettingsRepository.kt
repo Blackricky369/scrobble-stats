@@ -60,6 +60,8 @@ class SettingsRepository(private val context: Context) {
         val LAST_REMINDER_DAY = stringPreferencesKey("last_reminder_day")
         val CONTROL_BLOCKED = stringSetPreferencesKey("control_blocked_players")
         val LAST_PLAYER = stringPreferencesKey("last_control_player")
+        val DEEZER_IMAGES = booleanPreferencesKey("deezer_images")
+        val IMAGES_REPAIRED = booleanPreferencesKey("images_repaired_v1")
     }
 
     private val data: Flow<Preferences> = context.dataStore.data
@@ -109,6 +111,8 @@ class SettingsRepository(private val context: Context) {
     }.distinctUntilChanged()
 
     val streakReminder: Flow<Boolean> = data.map { it[K.STREAK_REMINDER] ?: false }.distinctUntilChanged()
+    /** Artist pictures and missing covers from Deezer (Last.fm has no artist pictures any more). */
+    val deezerImages: Flow<Boolean> = data.map { it[K.DEEZER_IMAGES] ?: true }.distinctUntilChanged()
     val weeklyReport: Flow<Boolean> = data.map { it[K.WEEKLY_REPORT] ?: false }.distinctUntilChanged()
 
     val friends: Flow<List<SavedFriend>> = data.map { decodeFriends(it[K.FRIENDS]) }.distinctUntilChanged()
@@ -188,6 +192,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setScrobbleEnabled(on: Boolean) { context.dataStore.edit { it[K.SCROBBLE] = on } }
     suspend fun setAutoCorrect(on: Boolean) { context.dataStore.edit { it[K.AUTO_CORRECT] = on } }
     suspend fun setStreakReminder(on: Boolean) { context.dataStore.edit { it[K.STREAK_REMINDER] = on } }
+    suspend fun setDeezerImages(on: Boolean) { context.dataStore.edit { it[K.DEEZER_IMAGES] = on } }
+    suspend fun imagesRepaired(): Boolean = data.first()[K.IMAGES_REPAIRED] ?: false
+    suspend fun setImagesRepaired() { context.dataStore.edit { it[K.IMAGES_REPAIRED] = true } }
     suspend fun setWeeklyReport(on: Boolean) { context.dataStore.edit { it[K.WEEKLY_REPORT] = on } }
 
     suspend fun setPlayerAllowed(pkg: String, allowed: Boolean) {
@@ -292,6 +299,7 @@ class SettingsRepository(private val context: Context) {
             p[K.AUTO_CORRECT]?.let { put("autoCorrect", JsonPrimitive(it)) }
             set(K.INFO_DISABLED)?.let { put("disabledInfo", it) }
             p[K.STREAK_REMINDER]?.let { put("streakReminder", JsonPrimitive(it)) }
+            p[K.DEEZER_IMAGES]?.let { put("deezerImages", JsonPrimitive(it)) }
             p[K.WEEKLY_REPORT]?.let { put("weeklyReport", JsonPrimitive(it)) }
             p[K.FRIENDS]?.let { put("friends", kotlinx.serialization.json.Json.parseToJsonElement(it)) }
         }
@@ -324,6 +332,7 @@ class SettingsRepository(private val context: Context) {
             bool("autoCorrect", K.AUTO_CORRECT)
             strings("disabledInfo", K.INFO_DISABLED) { v -> InfoField.entries.any { it.name == v } }
             bool("streakReminder", K.STREAK_REMINDER)
+            bool("deezerImages", K.DEEZER_IMAGES)
             bool("weeklyReport", K.WEEKLY_REPORT)
             (json["friends"] as? JsonArray)?.let { p[K.FRIENDS] = encodeFriends(decodeFriends(it.toString())); n++ }
         }
@@ -342,7 +351,7 @@ class SettingsRepository(private val context: Context) {
      */
     suspend fun logout() {
         context.dataStore.edit { p ->
-            val keepBool = listOf(K.LIGHT_MODE, K.AUTO_SYNC, K.AUTO_CORRECT, K.STREAK_REMINDER, K.WEEKLY_REPORT).mapNotNull { k -> p[k]?.let { kotlin.Pair(k, it) } }
+            val keepBool = listOf(K.LIGHT_MODE, K.AUTO_SYNC, K.AUTO_CORRECT, K.STREAK_REMINDER, K.WEEKLY_REPORT, K.DEEZER_IMAGES).mapNotNull { k -> p[k]?.let { kotlin.Pair(k, it) } }
             val keepSets = listOf(K.VISIBLE_PERIODS, K.PLAYERS_ALLOWED, K.PLAYERS_SEEN, K.CONTROL_BLOCKED, K.INFO_DISABLED).mapNotNull { k -> p[k]?.let { kotlin.Pair(k, it) } }
             val accent = p[K.ACCENT]
             val interval = p[K.SYNC_INTERVAL_H]

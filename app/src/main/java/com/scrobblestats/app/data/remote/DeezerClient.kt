@@ -98,6 +98,21 @@ class DeezerClient(
         return DeezerArtist(fans = o.long("nb_fan"), albums = o.int("nb_album"))
     }
 
+    /** Picture of the artist with exactly this (normalised) name, or null. */
+    suspend fun findArtistPicture(name: String): String? {
+        val hits = get("search/artist", mapOf("q" to name, "limit" to "10")).list("data").mapNotNull { it as? JsonObject }
+        return pickArtistPicture(hits.map { (it.str("name") ?: "") to it.str("picture_medium") }, name)
+    }
+
+    /** Cover of the album (artist must match, title after normalisation), or null. */
+    suspend fun findAlbumCover(artist: String, album: String): String? {
+        val strict = get("search/album", mapOf("q" to "artist:\"${artist.quoteSafe()}\" album:\"${album.quoteSafe()}\"", "limit" to "10"))
+        val hits = strict.list("data").mapNotNull { it as? JsonObject }.ifEmpty {
+            get("search/album", mapOf("q" to "$artist $album", "limit" to "10")).list("data").mapNotNull { it as? JsonObject }
+        }
+        return pickAlbumCover(hits.map { Triple(it.obj("artist")?.str("name").orEmpty(), it.str("title").orEmpty(), it.str("cover_medium")) }, artist, album)
+    }
+
     /** Downloads the 30 s MP3 preview into [target] (deleted by the caller after the analysis). */
     suspend fun downloadPreview(url: String, target: File, maxBytes: Long = 3L * 1024 * 1024) = withContext(Dispatchers.IO) {
         limiter.acquire()
@@ -139,6 +154,25 @@ class DeezerClient(
             .replace(Regex("\\b(feat|ft|featuring)\\b.*"), " ")
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .trim()
+
+        /** Deezer's "no picture" placeholder has an empty hash: …/images/artist//250x250-… */
+        private fun realPicture(url: String?) = url?.takeIf { it.isNotBlank() && !Regex("/images/\\w+//").containsMatchIn(it) }
+
+        /** Pure – unit tested. Only an exact name match counts (no wrong faces for similar names). */
+        fun pickArtistPicture(candidates: List<Pair<String, String?>>, name: String): String? {
+            val n = normalize(name)
+            if (n.isEmpty()) return null
+            return candidates.firstOrNull { (cand, pic) -> normalize(cand) == n && realPicture(pic) != null }?.second
+        }
+
+        /** Pure – unit tested. (artist, title, cover) – exact title first, then the cleaned-up title. */
+        fun pickAlbumCover(candidates: List<Triple<String, String, String?>>, artist: String, album: String): String? {
+            val a = normalize(artist)
+            val t = normalize(album)
+            val ok = candidates.filter { normalize(it.first) == a && realPicture(it.third) != null }
+            return (ok.firstOrNull { it.second.trim().equals(album.trim(), true) }
+                ?: ok.firstOrNull { normalize(it.second) == t })?.third
+        }
 
         /**
          * Pure – unit tested. Prefers the candidate whose artist and title match after normalisation;

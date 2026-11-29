@@ -13,6 +13,7 @@ import com.scrobblestats.app.data.remote.DeezerClient
 import com.scrobblestats.app.data.remote.LastFmClient
 import com.scrobblestats.app.scrobble.ScrobbleRepository
 import com.scrobblestats.app.widget.WidgetUpdater
+import kotlinx.coroutines.flow.first
 import okhttp3.Cache
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -64,5 +65,6 @@ class AppContainer(context: Context) {
     val tags = TagRepository(database, lastFm)
     val scrobbles = ScrobbleRepository(settings, lastFm, database, errors::of)
     val trackInfo = TrackInfoRepository(database, deezer, lastFm, context.cacheDir)
+    val artwork = com.scrobblestats.app.data.ArtworkRepository(database.infoCacheDao(), deezer, enabled = { settings.deezerImages.first() })
     val storage = StorageManager(context, database, trackInfo, scrobbles, okHttp)
 }

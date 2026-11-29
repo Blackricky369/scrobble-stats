@@ -1,5 +1,6 @@
 package com.scrobblestats.app.ui.screens
 
+import com.scrobblestats.app.ui.components.artKey
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -93,7 +94,10 @@ private fun DetailContent(d: ItemDetail, rangeLabel: String, onOpenItem: (Ranked
     ScrollPage {
         AppCard(Modifier.semantics(mergeDescendants = true) {}) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Artwork(d.imageUrl, d.name, Modifier.size(84.dp), circle = d.kind == ItemKind.ARTIST)
+                Artwork(
+                    d.imageUrl.takeIf { d.kind != ItemKind.ARTIST }, d.name, Modifier.size(84.dp), circle = d.kind == ItemKind.ARTIST,
+                    lookup = RankedItem(d.kind, d.name, if (d.kind == ItemKind.ARTIST) null else d.artist, 0, null).artKey(),
+                )
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(

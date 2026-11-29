@@ -279,11 +279,12 @@ fun NotificationsCard(reminder: Boolean, weekly: Boolean, onReminder: (Boolean) 
 }
 
 @Composable
-fun InfoFieldsCard(disabled: Set<InfoField>, onOpen: () -> Unit) {
+fun InfoFieldsCard(disabled: Set<InfoField>, deezerImages: Boolean, onDeezerImages: (Boolean) -> Unit, onOpen: () -> Unit) {
     AppCard {
         SectionTitle(stringResource(R.string.info_settings), stringResource(R.string.info_settings_sub))
         val total = InfoField.entries.size
         LinkRow(stringResource(R.string.info_configure), stringResource(R.string.info_settings_value, total - disabled.size, total), onOpen)
+        SwitchRow(stringResource(R.string.deezer_images), stringResource(R.string.deezer_images_sub), deezerImages, onChange = onDeezerImages)
     }
 }
 

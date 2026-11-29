@@ -185,7 +185,7 @@ class TrackInfoRepository(
         private const val NOT_FOUND_TTL_MS = 7L * 86_400_000
         private const val LASTFM_TTL_MS = 86_400_000L
         private const val MAX_AGE_MS = 180L * 86_400_000
-        const val MAX_ENTRIES = 3000
+        const val MAX_ENTRIES = 6000
 
         fun keyOf(artist: String, track: String) = artist.trim().lowercase() + "\u0000" + track.trim().lowercase()
 

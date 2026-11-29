@@ -133,7 +133,11 @@ class ScrobbleRepository(
                 send.zip(results).forEach { (q, r) ->
                     when {
                         r.accepted -> {
-                            accepted += ScrobbleEntity(uts = q.uts, artist = r.artist ?: q.artist, album = r.album ?: q.album, track = r.track ?: q.track, imageUrl = null)
+                            val artist = r.artist ?: q.artist
+                            val album = r.album ?: q.album
+                            // cover of the same album from the history; the next sync adds Last.fm's own
+                            val cover = if (album.isNotBlank()) runCatching { scrobbleDao.albumImage(artist, album) }.getOrNull() else null
+                            accepted += ScrobbleEntity(uts = q.uts, artist = artist, album = album, track = r.track ?: q.track, imageUrl = cover)
                             queueDao.delete(listOf(q.id))
                         }
                         r.ignoredCode == 5 -> { // daily limit reached: try again later

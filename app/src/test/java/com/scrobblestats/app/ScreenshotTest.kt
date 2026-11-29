@@ -325,10 +325,10 @@ class ScreenshotTest {
         }
     }
     @Test @Config(qualifiers = "+en") fun setupEn() {
-        shot("en_7_setup", Locale.US) { SetupScreen(SetupState()) { _, _, _, _ -> } }
+        shot("en_7_setup", Locale.US) { SetupScreen(SetupState(), { _, _, _, _, _ -> }) }
     }
     @Test @Config(qualifiers = "+de") fun setupDe() {
-        shot("de_7_setup", Locale.GERMANY) { SetupScreen(SetupState()) { _, _, _, _ -> } }
+        shot("de_7_setup", Locale.GERMANY) { SetupScreen(SetupState(), { _, _, _, _, _ -> }) }
     }
 
     // ------------------------------------------------------------------ 1.4

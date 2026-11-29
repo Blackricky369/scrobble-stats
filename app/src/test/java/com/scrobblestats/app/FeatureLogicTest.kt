@@ -86,6 +86,27 @@ class FeatureLogicTest {
         assertEquals("Fine Again", DeezerClient.bestMatch(listOf(t("Fine Again") to "Seether"), "SEETHER", "fine again - remastered 2011".substringBefore(" - "))!!.title)
         assertNull("other artist is rejected", DeezerClient.bestMatch(listOf(t("Fine Again") to "Somebody"), "Seether", "Fine Again"))
         assertEquals("beyonce", DeezerClient.normalize("Beyoncé"))
+    }
+
+    @Test fun deezerPictures() {
+        val pic = "https://cdn-images.dzcdn.net/images/artist/0f18e85dd5af1b78ce0bd3e3e3783d94/250x250-000000-80-0-0.jpg"
+        val none = "https://cdn-images.dzcdn.net/images/artist//250x250-000000-80-0-0.jpg"
+        assertEquals(pic, DeezerClient.pickArtistPicture(listOf("Shinedown" to "x", "Seether" to pic), "seether"))
+        assertNull("similar name is no match", DeezerClient.pickArtistPicture(listOf("Seether Tribute Band" to pic), "Seether"))
+        assertNull("placeholder picture", DeezerClient.pickArtistPicture(listOf("Seether" to none), "Seether"))
+        assertEquals(pic, DeezerClient.pickArtistPicture(listOf("Beyoncé" to pic), "Beyonce"))
+        val cover = "https://cdn-images.dzcdn.net/images/cover/1e8/250x250-000000-80-0-0.jpg"
+        val deluxe = "https://cdn-images.dzcdn.net/images/cover/910/250x250-000000-80-0-0.jpg"
+        val albums = listOf(Triple("Linkin Park", "From Zero (Deluxe Edition)", deluxe), Triple("Linkin Park", "From Zero", cover))
+        assertEquals("exact title first", cover, DeezerClient.pickAlbumCover(albums, "Linkin Park", "From Zero"))
+        assertEquals(deluxe, DeezerClient.pickAlbumCover(albums, "linkin park", "From Zero (Deluxe Edition)"))
+        assertNull("other artist", DeezerClient.pickAlbumCover(listOf(Triple("Someone", "From Zero", cover)), "Linkin Park", "From Zero"))
+        assertEquals(
+            "https://cdn-images.dzcdn.net/images/cover/abc/250x250-000000-80-0-0.jpg",
+            com.scrobblestats.app.data.ArtworkRepository.smallCover("https://cdn-images.dzcdn.net/images/cover/abc/1000x1000-000000-80-0-0.jpg"),
+        )
+        assertEquals(com.scrobblestats.app.data.ArtKey.Artist("Seether").id, com.scrobblestats.app.data.ArtKey.Artist(" SEETHER ").id)
+        assertTrue(com.scrobblestats.app.data.ArtKey.forScrobble("A", "", "T") is com.scrobblestats.app.data.ArtKey.Track)
         assertEquals("under pressure", DeezerClient.normalize("Under Pressure (feat. David Bowie)"))
     }
 

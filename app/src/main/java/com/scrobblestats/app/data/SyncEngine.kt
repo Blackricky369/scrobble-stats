@@ -96,7 +96,11 @@ class SyncEngine(
                 markers = settings.currentMarkers()
             } else if (markers.newestUts > 0L) {
                 // ---- 1. forward sync
-                val from = (markers.newestUts - 3 * 86_400L).coerceAtLeast(0L)
+                var from = (markers.newestUts - 3 * 86_400L).coerceAtLeast(0L)
+                // once: earlier versions stored own scrobbles without cover – load the last 14 days again
+                if (!settings.imagesRepaired()) {
+                    dao.oldestWithoutImage(now - 14 * 86_400L)?.let { from = minOf(from, it) }
+                }
                 var page = 1
                 while (true) {
                     _status.update { it.copy(phase = SyncPhase.NEW_SCROBBLES, page = page) }
@@ -106,6 +110,8 @@ class SyncEngine(
                     page++
                 }
                 settings.updateMarkers(newest = now)
+                settings.setImagesRepaired()
+                runCatching { dao.fillImagesFromAlbums(now - 60 * 86_400L) }
             }
 
             // ---- 2. backfill the complete history (parallel time windows)
@@ -133,7 +139,13 @@ class SyncEngine(
         val entities = page.tracks.filter { !it.nowPlaying && it.uts != null }.map {
             ScrobbleEntity(uts = it.uts!!, artist = it.artist, album = it.album, track = it.track, imageUrl = it.imageUrl)
         }
-        if (entities.isNotEmpty()) dao.insertAll(entities)
+        if (entities.isNotEmpty()) {
+            val ids = dao.insertAll(entities)
+            // already known (IGNORE → -1): add the cover if the stored copy has none
+            entities.zip(ids).forEach { (e, id) ->
+                if (id == -1L && !e.imageUrl.isNullOrBlank()) dao.fillImage(e.uts, e.artist, e.track, e.imageUrl)
+            }
+        }
         _status.update { it.copy(localCount = dao.count()) }
     }
 

@@ -122,11 +122,22 @@ class InsightsTest {
     @Test fun compatibilityScores() {
         fun ri(n: String, p: Long) = RankedItem(ItemKind.ARTIST, n, null, p, null)
         val g = com.scrobblestats.app.domain.GenreProfile(mapOf(com.scrobblestats.app.domain.Genre.ROCK to 1.0), 1)
-        val same = StatsRepository.compatibility(listOf(ri("A", 10), ri("B", 10)), listOf(ri("a", 5), ri("b", 5)), g, g)
+        val same = StatsRepository.compatibility(listOf(ri("A", 10), ri("B", 10)), listOf(ri("a", 5), ri("b", 5)), g, g)!!
         assertEquals(100, same.score); assertEquals(listOf("A", "B"), same.sharedArtists.sorted())
         val other = com.scrobblestats.app.domain.GenreProfile(mapOf(com.scrobblestats.app.domain.Genre.POP to 1.0), 1)
-        val none = StatsRepository.compatibility(listOf(ri("A", 10)), listOf(ri("Z", 10)), g, other)
+        val none = StatsRepository.compatibility(listOf(ri("A", 10)), listOf(ri("Z", 10)), g, other)!!
         assertEquals(0, none.score); assertTrue(none.sharedArtists.isEmpty())
+    }
+
+    @Test fun compatibilityNeedsData() {
+        fun ri(n: String, p: Long) = RankedItem(ItemKind.ARTIST, n, null, p, null)
+        val g = com.scrobblestats.app.domain.GenreProfile(mapOf(com.scrobblestats.app.domain.Genre.ROCK to 1.0), 1)
+        val empty = com.scrobblestats.app.domain.GenreProfile(emptyMap(), 0)
+        // friend with 0 scrobbles used to show 30 % (empty genre profile = 50 % genre match)
+        assertNull(StatsRepository.compatibility(listOf(ri("A", 100)), emptyList(), g, empty))
+        assertNull("too few scrobbles", StatsRepository.compatibility(listOf(ri("A", 100)), listOf(ri("A", 3)), g, g))
+        assertNull("no genre tags", StatsRepository.compatibility(listOf(ri("A", 100)), listOf(ri("A", 30)), g, empty))
+        assertNull("own side empty", StatsRepository.compatibility(emptyList(), listOf(ri("A", 30)), empty, g))
     }
 
     @Test fun streaks() {

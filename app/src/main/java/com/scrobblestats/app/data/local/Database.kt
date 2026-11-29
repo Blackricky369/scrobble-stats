@@ -170,6 +170,21 @@ interface ScrobbleDao {
     @Query("SELECT MAX(imageUrl) FROM scrobbles WHERE artist = :artist AND album = :album")
     suspend fun albumImage(artist: String, album: String): String?
 
+    /** Adds the cover to a scrobble stored without one (e.g. scrobbled by this app, later synced from Last.fm). */
+    @Query("UPDATE scrobbles SET imageUrl = :url WHERE uts = :uts AND artist = :artist AND track = :track AND (imageUrl IS NULL OR imageUrl = '')")
+    suspend fun fillImage(uts: Long, artist: String, track: String, url: String): Int
+
+    /** Scrobbles without cover since [since] get the cover another scrobble of the same album already has. */
+    @Query(
+        """UPDATE scrobbles SET imageUrl = (SELECT MAX(s.imageUrl) FROM scrobbles s WHERE s.artist = scrobbles.artist AND s.album = scrobbles.album)
+           WHERE uts >= :since AND (imageUrl IS NULL OR imageUrl = '') AND album != ''
+           AND EXISTS (SELECT 1 FROM scrobbles s WHERE s.artist = scrobbles.artist AND s.album = scrobbles.album AND s.imageUrl != '')"""
+    )
+    suspend fun fillImagesFromAlbums(since: Long): Int
+
+    @Query("SELECT MIN(uts) FROM scrobbles WHERE uts >= :since AND (imageUrl IS NULL OR imageUrl = '')")
+    suspend fun oldestWithoutImage(since: Long): Long?
+
     // ------------------------------------------------------------ detail pages
     // An empty string for album / track means "any".
 

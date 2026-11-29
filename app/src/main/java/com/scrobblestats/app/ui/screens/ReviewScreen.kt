@@ -1,5 +1,6 @@
 package com.scrobblestats.app.ui.screens
 
+import com.scrobblestats.app.ui.components.artKey
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -235,7 +236,7 @@ private fun TopList(title: String, items: List<RankedItem>, onOpen: (RankedItem)
         Label(title)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Artwork(first.imageUrl, first.name, Modifier.size(72.dp), circle = circle)
+            Artwork(first.imageUrl.takeIf { !circle }, first.name, Modifier.size(72.dp), circle = circle, lookup = first.artKey())
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(first.name, color = accent, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)

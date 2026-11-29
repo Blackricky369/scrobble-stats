@@ -44,7 +44,9 @@ import com.scrobblestats.app.domain.ItemKind
 import com.scrobblestats.app.domain.OnThisDay
 import com.scrobblestats.app.domain.RankedItem
 import com.scrobblestats.app.ui.components.AppCard
+import com.scrobblestats.app.data.ArtKey
 import com.scrobblestats.app.ui.components.Artwork
+import com.scrobblestats.app.ui.components.artKey
 import com.scrobblestats.app.ui.components.EmptyHint
 import com.scrobblestats.app.ui.components.SectionTitle
 import com.scrobblestats.app.ui.components.dateFormatter
@@ -153,7 +155,10 @@ fun RecentScreen(
                 }
             }
             item(key = "r${s.id}") {
-                ScrobbleRow(s.track, s.artist + if (s.album.isNotBlank()) " · " + s.album else "", s.imageUrl, time.format(timeFormat)) {
+                ScrobbleRow(
+                    s.track, s.artist + if (s.album.isNotBlank()) " · " + s.album else "", s.imageUrl, time.format(timeFormat),
+                    lookup = ArtKey.forScrobble(s.artist, s.album, s.track),
+                ) {
                     onOpenItem(RankedItem(ItemKind.TRACK, s.track, s.artist, 0, s.imageUrl))
                 }
             }
@@ -177,7 +182,7 @@ private fun GroupHeader(text: String, onClick: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun ScrobbleRow(title: String, sub: String, image: String?, trailing: String, pending: Boolean = false, onClick: () -> Unit) {
+private fun ScrobbleRow(title: String, sub: String, image: String?, trailing: String, pending: Boolean = false, lookup: ArtKey? = null, onClick: () -> Unit) {
     val description = "$title, $sub, $trailing"
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.details), onClick = onClick)
@@ -185,7 +190,7 @@ private fun ScrobbleRow(title: String, sub: String, image: String?, trailing: St
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (pending) Icon(painterResource(R.drawable.ic_history), null, Modifier.size(40.dp).padding(8.dp), tint = Amoled.TextSecondary)
-        else Artwork(image, title, Modifier.size(40.dp))
+        else Artwork(image, title, Modifier.size(40.dp), circle = lookup is ArtKey.Artist, lookup = lookup)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = Amoled.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
@@ -201,7 +206,7 @@ private fun SearchRow(hit: RankedItem, onClick: () -> Unit) {
     ScrobbleRow(
         hit.name, hit.subtitle ?: stringResource(R.string.kind_artist), hit.imageUrl,
         pluralStringResource(R.plurals.scrobbles_count, hit.plays.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), hit.plays.fmt()),
-        onClick = onClick,
+        lookup = hit.artKey(), onClick = onClick,
     )
 }
 
@@ -221,7 +226,7 @@ private fun OnThisDayRow(d: OnThisDay, onOpenItem: (RankedItem) -> Unit) {
                 Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.details)) { onOpenItem(t) }.padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Artwork(t.imageUrl, t.name, Modifier.size(32.dp))
+                Artwork(t.imageUrl, t.name, Modifier.size(32.dp), lookup = t.artKey())
                 Spacer(Modifier.width(10.dp))
                 Text(t.name + " – " + t.subtitle.orEmpty(), color = Amoled.TextPrimary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text("×" + t.plays.fmt(), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall)

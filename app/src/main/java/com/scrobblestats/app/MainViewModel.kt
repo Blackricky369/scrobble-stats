@@ -67,7 +67,15 @@ sealed interface AuthState {
     data class LoggedIn(val creds: Credentials) : AuthState
 }
 
-data class SetupState(val busy: Boolean = false, val error: String? = null)
+/** How the first login creates the Last.fm session needed for scrobbling. */
+enum class LoginMethod { WEB, MOBILE, STATS_ONLY }
+
+data class SetupState(
+    val busy: Boolean = false,
+    val error: String? = null,
+    /** Web login started: the user confirms in the browser and comes back. */
+    val waitingForBrowser: Boolean = false,
+)
 
 data class SessionUi(
     val busy: Boolean = false,
@@ -89,6 +97,8 @@ data class ReviewUi(
 data class FriendUi(
     val username: String,
     val compat: com.scrobblestats.app.domain.Compatibility? = null,
+    /** The comparison ran, but one side has (almost) no scrobbles. */
+    val compatTooFew: Boolean = false,
     val compatLoading: Boolean = false,
     val profile: UserProfile? = null,
     val period: Period = Period.D30,
@@ -423,13 +433,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _friend.update { it?.copy(compatLoading = true) }
             val result = runCatching {
-                val mineArtists = container.stats.load(container.stats.rangeFor(Period.ALL), creds, _profile.value).topArtists
                 val theirArtists = container.lastFm.topArtists(creds.apiKey, name, "overall", 200).items
+                if (theirArtists.sumOf { it.plays } < com.scrobblestats.app.data.StatsRepository.COMPAT_MIN_PLAYS) return@runCatching null
+                val mineArtists = container.stats.load(container.stats.rangeFor(Period.ALL), creds, _profile.value).topArtists
                 val mine = container.tags.genreProfile(creds.apiKey, mineArtists.map { it.name to it.plays })
                 val theirs = container.tags.genreProfile(creds.apiKey, theirArtists.map { it.name to it.plays })
                 com.scrobblestats.app.data.StatsRepository.compatibility(mineArtists, theirArtists, mine, theirs)
-            }.getOrNull()
-            _friend.update { if (it?.username == name) it.copy(compat = result, compatLoading = false) else it }
+            }
+            val c = result.getOrNull()
+            _friend.update {
+                if (it?.username == name) it.copy(compat = c, compatTooFew = result.isSuccess && c == null, compatLoading = false) else it
+            }
         }
     }
 
@@ -473,34 +487,94 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ setup / login
 
-    fun login(username: String, apiKey: String, apiSecret: String?, password: String?) {
+    /** Web login of the first setup – kept until the browser confirmation comes back. */
+    private data class PendingSetup(val profile: UserProfile, val apiKey: String, val secret: String, val token: String)
+    private var pendingSetup: PendingSetup? = null
+
+    fun login(username: String, apiKey: String, apiSecret: String?, password: String?, method: LoginMethod = LoginMethod.STATS_ONLY) {
         val user = username.trim()
         val key = apiKey.trim()
         val secret = apiSecret?.trim()?.takeIf { it.isNotEmpty() }
         if (user.isEmpty() || key.length != 32) {
-            _setup.value = SetupState(error = getApplication<Application>().getString(R.string.setup_error_input))
+            _setup.value = SetupState(error = str(R.string.setup_error_input))
+            return
+        }
+        if (method != LoginMethod.STATS_ONLY && secret?.length != 32) {
+            _setup.value = SetupState(error = str(R.string.setup_error_secret))
+            return
+        }
+        if (method == LoginMethod.MOBILE && password.isNullOrEmpty()) {
+            _setup.value = SetupState(error = str(R.string.setup_error_password))
             return
         }
         viewModelScope.launch {
             _setup.value = SetupState(busy = true)
+            pendingSetup = null
             try {
                 val profile = container.lastFm.userInfo(key, user)
-                var sessionPair: Pair<String, String>? = null
-                if (secret != null && !password.isNullOrEmpty()) {
-                    sessionPair = container.lastFm.mobileSession(key, secret, profile.name, password)
+                when (method) {
+                    LoginMethod.STATS_ONLY -> finishLogin(profile, key, secret, null)
+                    LoginMethod.MOBILE -> finishLogin(profile, key, secret, container.lastFm.mobileSession(key, secret!!, profile.name, password!!))
+                    LoginMethod.WEB -> {
+                        val token = container.lastFm.authToken(key, secret!!) // fails here if key and secret don't belong together
+                        pendingSetup = PendingSetup(profile, key, secret, token)
+                        _setup.value = SetupState(waitingForBrowser = true)
+                        _openUrl.tryEmit(container.lastFm.webAuthUrl(key, token))
+                    }
                 }
-                val previous = settings.currentCredentials()
-                if (previous != null && !previous.username.equals(profile.name, true)) container.syncEngine.wipe()
-                settings.saveCredentials(profile.name, key, secret)
-                sessionPair?.let { settings.saveSession(it.first, it.second) }
-                _profile.value = profile
-                if (settings.autoSync.first()) SyncWorker.schedule(getApplication(), settings.syncIntervalHours.first())
-                _setup.value = SetupState()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _setup.value = SetupState(error = errors.of(e))
             }
         }
+    }
+
+    /** Opens the Last.fm confirmation page of a started web login again. */
+    fun reopenSetupBrowser() {
+        val p = pendingSetup ?: return
+        _openUrl.tryEmit(container.lastFm.webAuthUrl(p.apiKey, p.token))
+    }
+
+    fun cancelSetupWeb() {
+        pendingSetup = null
+        _setup.value = SetupState()
+    }
+
+    /** [silent]: called on returning to the app – a not yet confirmed token is no error then. */
+    private fun completeSetupWeb(token: String?, silent: Boolean) {
+        val p = pendingSetup ?: return
+        if (_setup.value.busy) return
+        viewModelScope.launch {
+            _setup.value = SetupState(busy = true, waitingForBrowser = true)
+            try {
+                val (name, sk) = container.lastFm.webSession(p.apiKey, p.secret, token ?: p.token)
+                pendingSetup = null
+                finishLogin(p.profile, p.apiKey, p.secret, name.ifBlank { p.profile.name } to sk)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                val notYet = e is com.scrobblestats.app.data.remote.LastFmException && e.code == 14
+                _setup.value = SetupState(waitingForBrowser = true, error = if (silent && notYet) null else errors.of(e))
+            }
+        }
+    }
+
+    private suspend fun finishLogin(profile: UserProfile, key: String, secret: String?, session: Pair<String, String>?) {
+        val previous = settings.currentCredentials()
+        if (previous != null && !previous.username.equals(profile.name, true)) container.syncEngine.wipe()
+        settings.saveCredentials(profile.name, key, secret)
+        if (session != null) {
+            settings.saveSession(session.first, session.second)
+            settings.setScrobbleEnabled(true) // that's what the session is for; players still need to be allowed
+        }
+        _profile.value = profile
+        if (settings.autoSync.first()) SyncWorker.schedule(getApplication(), settings.syncIntervalHours.first())
+        _setup.value = SetupState()
+    }
+
+    /** Back from the browser: finish a web login automatically if it was confirmed. */
+    fun onAppResumed() {
+        if (pendingSetup != null) completeSetupWeb(null, silent = true)
+        else if (_session.value.pendingToken != null && !_session.value.busy) completeWebAuth(null, silent = true)
     }
 
     fun logout() = viewModelScope.launch {
@@ -575,8 +649,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Called on the deep-link callback (scrobblestats://auth?token=…) or manually. */
-    fun completeWebAuth(token: String? = null) {
+    /** Called on the deep-link callback (scrobblestats://auth?token=…), manually or on returning to the app ([silent]). */
+    fun completeWebAuth(token: String? = null, silent: Boolean = false) {
+        if (pendingSetup != null) { completeSetupWeb(token, silent); return }
         val t = token ?: _session.value.pendingToken ?: return
         viewModelScope.launch {
             _session.value = _session.value.copy(busy = true, error = null)
@@ -590,7 +665,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 com.scrobblestats.app.scrobble.ScrobbleWorker.enqueue(getApplication(), delaySec = 5)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                _session.value = _session.value.copy(busy = false, error = errors.of(e))
+                val notYet = e is com.scrobblestats.app.data.remote.LastFmException && e.code == 14
+                _session.value = _session.value.copy(busy = false, error = if (silent && notYet) null else errors.of(e))
             }
         }
     }
@@ -608,6 +684,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val syncInterval: StateFlow<Int> = settings.syncIntervalHours.stateIn(viewModelScope, SharingStarted.Eagerly, 1)
     val disabledInfo: StateFlow<Set<InfoField>> = settings.disabledInfo.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     val streakReminder: StateFlow<Boolean> = settings.streakReminder.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val deezerImages: StateFlow<Boolean> = settings.deezerImages.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setDeezerImages(on: Boolean) = viewModelScope.launch { settings.setDeezerImages(on); if (!on) container.artwork.clearMemory() }
     val weeklyReport: StateFlow<Boolean> = settings.weeklyReport.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val friends: StateFlow<List<SavedFriend>> = settings.friends.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val queue: StateFlow<List<QueuedScrobble>> = container.scrobbles.queue.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

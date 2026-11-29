@@ -164,7 +164,9 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     vm.openUrl.collect { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } }
                 }
-                Root(vm)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.scrobblestats.app.ui.components.LocalArtwork provides (application as ScrobbleStatsApp).container.artwork,
+                ) { Root(vm) }
             }
         }
     }
@@ -172,6 +174,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         com.scrobblestats.app.widget.LiveMedia.ensureBound(this) // e.g. right after the permission was granted
+        vm.onAppResumed() // back from the Last.fm confirmation in the browser
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -211,7 +214,7 @@ private fun Root(vm: MainViewModel) {
         }
         AuthState.LoggedOut -> {
             val setup by vm.setup.collectAsStateWithLifecycle()
-            SetupScreen(setup, vm::login)
+            SetupScreen(setup, vm::login, onReopenBrowser = vm::reopenSetupBrowser, onConfirmed = { vm.completeWebAuth() }, onCancelWeb = vm::cancelSetupWeb)
         }
         is AuthState.LoggedIn -> {
             NotificationPermissionOnce()
@@ -489,7 +492,8 @@ private fun MainScaffold(vm: MainViewModel, username: String, onOpenItem: (Ranke
                                         onOpenPlayers = { onOpenSub(Sub.PLAYERS) }, onOpenQueue = { onOpenSub(Sub.QUEUE) },
                                     )
                                     PlayerAppsCard(scrobble.players) { onOpenSub(Sub.PLAYERS) }
-                                    InfoFieldsCard(disabledInfo) { onOpenSub(Sub.INFO_FIELDS) }
+                                    val deezerImages by vm.deezerImages.collectAsStateWithLifecycle()
+                                    InfoFieldsCard(disabledInfo, deezerImages, vm::setDeezerImages) { onOpenSub(Sub.INFO_FIELDS) }
                                     NotificationsCard(reminder, weekly, { vm.setStreakReminder(it) }, { vm.setWeeklyReport(it) })
                                 },
                                 beforePrivacy = {

@@ -140,13 +140,11 @@
     <string name="friend_note">Live von Last.fm. Verlauf und Hör-Rhythmus gibt es nur für dein eigenes Konto.</string>
     <string name="range_title">Zeitraum wählen</string>
     <string name="setup_tagline">Deine Last.fm-Statistiken – lokal &amp; privat</string>
-    <string name="setup_connect">Konto verbinden</string>
-    <string name="setup_connect_sub">Benutzername und eigener Last.fm API-Key</string>
+    <string name="setup_connect">Schritt 2: Konto verbinden</string>
+    <string name="setup_connect_sub">Benutzername, API-Key und Shared secret</string>
     <string name="setup_username">Last.fm-Benutzername</string>
     <string name="setup_api_key">API-Key (32 Zeichen)</string>
-    <string name="setup_api_key_hint">Kostenlos erstellen unter last.fm/api/account/create</string>
-    <string name="setup_optional_session">Optional: Last.fm Session-Login</string>
-    <string name="setup_session_explain">Mit API-Secret und Passwort wird per auth.getMobileSession ein Session-Key erzeugt. Das Passwort wird nie gespeichert; Key, Secret und Session liegen verschlüsselt im Android-Keystore.</string>
+    <string name="setup_api_key_hint">Steht bei deiner API-Anwendung unter „API key“</string>
     <string name="api_secret">API-Secret</string>
     <string name="api_secret_saved">API-Secret (gespeichert)</string>
     <string name="setup_password">Last.fm-Passwort</string>
@@ -576,4 +574,29 @@
     <string name="guide_open_accounts">Meine API-Apps</string>
     <string name="guide_create">Neue API-App</string>
 
+    <string name="setup_guide_title">Schritt 1: Kostenlosen API-Zugang holen</string>
+    <string name="setup_guide_sub">Einmalig, dauert etwa 2 Minuten. Hast du schon API-Key und Shared secret, kannst du direkt zu Schritt 2.</string>
+    <string name="setup_guide_1">Öffne das Last.fm-Formular „Create API account“ und melde dich mit deinem Last.fm-Konto an:</string>
+    <string name="setup_guide_2">Fülle es aus: „Contact email“ = deine E-Mail, „Application name“ = z. B. Scrobble Stats. „Application description“ und „Application homepage“ dürfen leer bleiben. Als „Callback URL“ trägst du das hier ein (lange drücken zum Kopieren):</string>
+    <string name="setup_guide_3">Tippe auf „Submit“. Last.fm zeigt jetzt „API key“ und „Shared secret“ – beide sind 32 Zeichen lang und gehören zusammen. Kopiere sie (lange drücken) in die Felder unten.</string>
+    <string name="setup_guide_4">Du hast schon eine API-Anwendung? Key und Secret findest du jederzeit hier (auf den Namen der Anwendung tippen):</string>
+    <string name="setup_guide_5">Wähle unten, wie du dich anmeldest. Web-Login: Last.fm öffnet sich im Browser, dort tippst du auf „Yes, allow access“ und kehrst zur App zurück. Mobile-Login: Du gibst dein Last.fm-Passwort direkt ein. Danach kann die App sofort scrobbeln.</string>
+    <string name="setup_secret">Shared secret (32 Zeichen)</string>
+    <string name="setup_secret_hint">Für das Scrobbeln nötig. Wird verschlüsselt auf dem Gerät gespeichert.</string>
+    <string name="setup_method">Anmeldung für das Scrobbeln</string>
+    <string name="setup_method_web">Web-Login (empfohlen)</string>
+    <string name="setup_method_web_sub">Du bestätigst im Browser bei Last.fm – dein Passwort gibst du nur dort ein.</string>
+    <string name="setup_method_mobile">Mobile-Login</string>
+    <string name="setup_method_mobile_sub">Mit deinem Last.fm-Passwort direkt in der App. Es wird nicht gespeichert.</string>
+    <string name="setup_method_stats">Nur Statistiken</string>
+    <string name="setup_method_stats_sub">Ohne Scrobbeln, kein Secret nötig. Die Anmeldung kannst du später in den Einstellungen nachholen.</string>
+    <string name="setup_password_hint">Nur für die Anmeldung, wird nicht gespeichert.</string>
+    <string name="setup_connect_web">Weiter zu Last.fm</string>
+    <string name="setup_browser_wait">Bestätige im Browser mit „Yes, allow access“ und kehre dann zur App zurück – die Anmeldung wird automatisch abgeschlossen. Falls nicht, tippe auf den Knopf.</string>
+    <string name="setup_browser_reopen">Browser erneut öffnen</string>
+    <string name="setup_error_secret">Bitte den 32-stelligen Shared secret eingeben – oder „Nur Statistiken“ wählen.</string>
+    <string name="setup_error_password">Bitte dein Last.fm-Passwort eingeben.</string>
+    <string name="compat_too_few">%1$s hat noch zu wenige Scrobbles für einen Vergleich.</string>
+    <string name="deezer_images">Bilder von Deezer</string>
+    <string name="deezer_images_sub">Künstlerbilder und fehlende Cover – Last.fm liefert keine Künstlerbilder mehr.</string>
 </resources>

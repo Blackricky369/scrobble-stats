@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -171,8 +172,33 @@ fun PeriodChips(
 }
 
 /** Cover / avatar image with a tinted monogram fallback (Last.fm often has no artwork). */
+/** Looks up pictures Last.fm does not deliver (artist pictures, missing covers); null in previews/tests. */
+val LocalArtwork = androidx.compose.runtime.staticCompositionLocalOf<com.scrobblestats.app.data.ArtworkRepository?> { null }
+
+/**
+ * Cover or artist picture. Without [url], [lookup] (if given) finds one on Deezer; until then –
+ * and when there is none – the first letter is shown.
+ */
 @Composable
-fun Artwork(url: String?, fallbackText: String, modifier: Modifier = Modifier, circle: Boolean = false) {
+fun Artwork(url: String?, fallbackText: String, modifier: Modifier = Modifier, circle: Boolean = false, lookup: com.scrobblestats.app.data.ArtKey? = null) {
+    val repo = LocalArtwork.current
+    if (url.isNullOrBlank() && lookup != null && repo != null) {
+        val found by androidx.compose.runtime.produceState(repo.cached(lookup), lookup.id) { value = repo.resolve(lookup) }
+        ArtworkImage(found, fallbackText, modifier, circle)
+    } else {
+        ArtworkImage(url, fallbackText, modifier, circle)
+    }
+}
+
+/** Picture lookup for a ranked item without image (artists always, albums/tracks if Last.fm had none). */
+fun RankedItem.artKey(): com.scrobblestats.app.data.ArtKey? = when (kind) {
+    com.scrobblestats.app.domain.ItemKind.ARTIST -> com.scrobblestats.app.data.ArtKey.Artist(name)
+    com.scrobblestats.app.domain.ItemKind.ALBUM -> subtitle?.let { com.scrobblestats.app.data.ArtKey.Album(it, name) }
+    com.scrobblestats.app.domain.ItemKind.TRACK -> subtitle?.let { com.scrobblestats.app.data.ArtKey.Track(it, name) }
+}
+
+@Composable
+private fun ArtworkImage(url: String?, fallbackText: String, modifier: Modifier, circle: Boolean) {
     val shape = if (circle) CircleShape else RoundedCornerShape(10.dp)
     val accent = LocalAccent.current
     val fallback: @Composable () -> Unit = {
