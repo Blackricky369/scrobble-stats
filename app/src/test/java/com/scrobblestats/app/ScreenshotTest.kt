@@ -410,7 +410,7 @@ class ScreenshotTest {
             appearanceExtra = { AppearanceExtras(light, {}, setOf(Period.D7, Period.D30, Period.ALL)) {} },
             afterSync = {
                 com.scrobblestats.app.ui.screens.ScrobbleCard(com.scrobblestats.app.ui.screens.ScrobbleSettingsUi(true, true, true, players, 3), {}, {}, {}, {})
-                com.scrobblestats.app.ui.screens.InfoFieldsCard(setOf(com.scrobblestats.app.domain.InfoField.ISRC)) {}
+                com.scrobblestats.app.ui.screens.InfoFieldsCard(setOf(com.scrobblestats.app.domain.InfoField.ISRC), true, {}) {}
                 com.scrobblestats.app.ui.screens.NotificationsCard(true, false, {}, {})
             },
             beforePrivacy = {

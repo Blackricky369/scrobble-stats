@@ -97,14 +97,14 @@ data class ReviewUi(
 data class FriendUi(
     val username: String,
     val compat: com.scrobblestats.app.domain.Compatibility? = null,
-    /** The comparison ran, but one side has (almost) no scrobbles. */
-    val compatTooFew: Boolean = false,
     val compatLoading: Boolean = false,
     val profile: UserProfile? = null,
     val period: Period = Period.D30,
     val stats: Map<Period, StatsSnapshot> = emptyMap(),
     val loading: Boolean = true,
     val error: String? = null,
+    /** The comparison ran, but one side has (almost) no scrobbles. */
+    val compatTooFew: Boolean = false,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {

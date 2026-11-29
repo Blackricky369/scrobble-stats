@@ -8,7 +8,7 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
 - Version im Code: **1.4.0 / versionCode 6**, Changelogs DE/EN liegen in `fastlane/metadata/android/*/changelogs/6.txt`.
 - Alle 25 Punkte des 1.4-Plans sind umgesetzt (Liste unten). 99 Unit-Tests grün (inkl. Live-Tests,
   Screenshots), Lint 0 Fehler.
-- Der Nutzer testet gerade **Test-APK 3** auf dem Handy (Langzeittest Scrobbeln mit TIDAL).
+- Test-APK 3 lief im Langzeittest gut. In Arbeit: **Test-APK 4** mit den Korrekturen aus dem Abschnitt „Test-APK 4“ unten.
 
 ## Arbeitsweise mit dem Nutzer (wichtig)
 
@@ -60,9 +60,19 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
   `LiveMedia.ensureBound()` (requestRebind) eingebaut, noch auf dem Handy zu bestätigen.
 - Ohne Freigabe startete der Widget-Play-Knopf Audible → Steuerung nur noch für erlaubte Apps.
 
+## Test-APK 4 (Rückmeldung zu Test-APK 3)
+
+| Problem | Ursache → Lösung | Wo |
+|---|---|---|
+| „Zuletzt“: keine Cover bei selbst gescrobbelten Songs | Eigene Scrobbles wurden ohne Bild gespeichert, der Sync ignoriert vorhandene Zeilen (Unique-Index) → `fillImage` beim Sync, Cover vom gleichen Album beim Senden, einmalige Reparatur der letzten 14 Tage (`images_repaired_v1`) | `SyncEngine.store`, `ScrobbleRepository`, `ScrobbleDao.fillImage/fillImagesFromAlbums` |
+| Ranglisten: keine Künstlerbilder | Last.fm liefert seit 2019 keine Künstlerbilder → Deezer-Suche (nur exakter Name), Cache in `info_cache` (Quelle `art`), Schalter „Bilder von Deezer“ | `data/ArtworkRepository.kt`, `Artwork(lookup = …)`, `LocalArtwork` |
+| Kompatibilität zeigt 30 % bei 0 Scrobbles | Leeres Genre-Profil ergab 50 % Genre-Treffer → `compatibility()` gibt `null` unter 10 Scrobbles / ohne Genres, Hinweis „zu wenige Scrobbles“ | `StatsRepository.compatibility`, `CompatibilityCard` |
+| Sitzung erst in den Einstellungen möglich | Neuer Anmeldebildschirm: Anleitung mit Links (API-Konto anlegen), Shared secret, Web-Login (automatischer Abschluss beim Zurückkehren) / Mobile-Login / nur Statistiken | `SetupScreen`, `MainViewModel.login/completeSetupWeb/onAppResumed` |
+| Nach „Session trennen“ + neuer Anmeldung kein Scrobbeln bis Live-Modus aus/an | Ursache nicht eindeutig → Live-Modus startet beim Wiederverbinden der Sitzung selbst neu (`reconnect`), `ensureBound` nach jeder Anmeldung. **Auf dem Handy bestätigen.** | `MediaWatcherService.reconnect` |
+
 ## Offen / als Nächstes
 
-1. Rückmeldung zum Langzeittest von Test-APK 3 abwarten (Protokoll: Einstellungen → Speicher → Protokoll).
+1. Rückmeldung zu Test-APK 4 abwarten (Protokoll: Einstellungen → Speicher → Protokoll).
 2. Kleinigkeiten (optional): Lint-Hinweise „PluralsCandidate“ bei einigen Texten.
 3. Danach Release-Ablauf (siehe oben) und README-Screenshots/Store-Bilder ggf. um neue Ansichten ergänzen
    (`ScreenshotTest` erzeugt sie bereits: `app/build/screenshots/de_10…de_18`, `en_10…en_18`).
