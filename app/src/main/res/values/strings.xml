@@ -405,7 +405,6 @@
     <string name="recent_queued">Waiting to be sent</string>
     <string name="recent_empty">No scrobbles synced yet.</string>
     <string name="recent_load_more">Load more</string>
-    <string name="recent_title">Recently played</string>
     <string name="search_artists">Artists</string>
     <string name="search_albums">Albums</string>
     <string name="search_tracks">Tracks</string>
@@ -414,7 +413,6 @@
     <string name="search_clear">Clear search</string>
     <string name="day_today">Today</string>
     <string name="day_yesterday">Yesterday</string>
-    <string name="search_last">last %1$s</string>
     <string name="otd_title">On this day</string>
     <string name="otd_sub">What you listened to on this date in earlier years</string>
     <string name="streak_open">Open streaks &amp; milestones</string>
@@ -426,7 +424,6 @@
     <string name="streak_is_record">You are on your record streak – every day counts!</string>
     <string name="streak_record_from">Record: %1$s – %2$s</string>
     <string name="streak_needs_history">Available as soon as your full history is synced.</string>
-    <string name="milestones_title">Milestones</string>
     <string name="milestone_next">Next milestones</string>
     <string name="milestone_eta">forecast %1$s</string>
     <string name="milestone_remaining">%1$s to go</string>
@@ -530,11 +527,9 @@
     <string name="storage_entries">%1$s · %2$s entries</string>
     <string name="errorlog_title">Error log</string>
     <string name="errorlog_sub">Stays on this device – no analytics, nothing is sent.</string>
-    <string name="errorlog_open">Show error log</string>
     <string name="errorlog_empty">No errors logged.</string>
     <string name="errorlog_share">Share</string>
     <string name="errorlog_clear">Clear</string>
-    <string name="open">Open</string>
     <string name="close">Close</string>
     <plurals name="otd_years_ago">
         <item quantity="one">%1$d year ago</item>

@@ -404,7 +404,6 @@
     <string name="recent_queued">Wartet aufs Senden</string>
     <string name="recent_empty">Noch keine Scrobbles synchronisiert.</string>
     <string name="recent_load_more">Mehr laden</string>
-    <string name="recent_title">Zuletzt gehört</string>
     <string name="search_artists">Künstler</string>
     <string name="search_albums">Alben</string>
     <string name="search_tracks">Titel</string>
@@ -413,7 +412,6 @@
     <string name="search_clear">Suche löschen</string>
     <string name="day_today">Heute</string>
     <string name="day_yesterday">Gestern</string>
-    <string name="search_last">zuletzt %1$s</string>
     <string name="otd_title">Heute vor X Jahren</string>
     <string name="otd_sub">Was du an diesem Datum in früheren Jahren gehört hast</string>
     <string name="streak_open">Serien &amp; Meilensteine öffnen</string>
@@ -425,7 +423,6 @@
     <string name="streak_is_record">Du bist auf Rekordkurs – jeder Tag zählt!</string>
     <string name="streak_record_from">Rekord: %1$s – %2$s</string>
     <string name="streak_needs_history">Verfügbar, sobald deine ganze Historie synchronisiert ist.</string>
-    <string name="milestones_title">Meilensteine</string>
     <string name="milestone_next">Nächste Meilensteine</string>
     <string name="milestone_eta">Prognose %1$s</string>
     <string name="milestone_remaining">noch %1$s</string>
@@ -529,11 +526,9 @@
     <string name="storage_entries">%1$s · %2$s Einträge</string>
     <string name="errorlog_title">Fehlerprotokoll</string>
     <string name="errorlog_sub">Bleibt auf dem Gerät – keine Analytics, nichts wird gesendet.</string>
-    <string name="errorlog_open">Fehlerprotokoll anzeigen</string>
     <string name="errorlog_empty">Keine Fehler protokolliert.</string>
     <string name="errorlog_share">Teilen</string>
     <string name="errorlog_clear">Leeren</string>
-    <string name="open">Öffnen</string>
     <string name="close">Schließen</string>
     <plurals name="otd_years_ago">
         <item quantity="one">Vor %1$d Jahr</item>

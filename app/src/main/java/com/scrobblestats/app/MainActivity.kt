@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.content.edit
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -144,7 +145,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = if (light) SystemBarStyle.light(t, t) else SystemBarStyle.dark(t),
         )
         // window background shows briefly during transitions – match the theme
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable((if (light) com.scrobblestats.app.ui.theme.LightPalette else com.scrobblestats.app.ui.theme.DarkPalette).background.toArgb()))
+        window.setBackgroundDrawable((if (light) com.scrobblestats.app.ui.theme.LightPalette else com.scrobblestats.app.ui.theme.DarkPalette).background.toArgb().toDrawable())
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

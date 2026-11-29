@@ -1,6 +1,7 @@
 package com.scrobblestats.app
 
 import android.app.Application
+import androidx.core.content.edit
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -47,7 +48,7 @@ class ScrobbleStatsApp : Application(), SingletonImageLoader.Factory {
         val last = prefs.getLong("last_cleanup", 0L)
         if (System.currentTimeMillis() - last < 86_400_000L) return
         container.storage.cleanUp()
-        prefs.edit().putLong("last_cleanup", System.currentTimeMillis()).apply()
+        prefs.edit { putLong("last_cleanup", System.currentTimeMillis()) }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

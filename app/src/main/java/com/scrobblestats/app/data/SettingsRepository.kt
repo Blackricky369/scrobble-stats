@@ -1,6 +1,7 @@
 package com.scrobblestats.app.data
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -169,7 +170,7 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLightMode(light: Boolean) {
         context.dataStore.edit { it[K.LIGHT_MODE] = light }
-        context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("light_mode", light).apply()
+        context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit { putBoolean("light_mode", light) }
     }
 
     suspend fun setVisiblePeriods(periods: Set<Period>) {
@@ -309,7 +310,7 @@ class SettingsRepository(private val context: Context) {
 
     private suspend fun mirrorLightMode() {
         val light = data.first()[K.LIGHT_MODE] ?: false
-        context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("light_mode", light).apply()
+        context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit { putBoolean("light_mode", light) }
     }
 
     suspend fun logout() {
