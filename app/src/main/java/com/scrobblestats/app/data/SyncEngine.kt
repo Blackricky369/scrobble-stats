@@ -64,11 +64,8 @@ class SyncEngine(
     companion object {
         const val WINDOWS = 8
         const val PARALLEL = 4
-        /** Minimum time between two Last.fm requests: stays below the allowed ~5 per second. */
-        const val MIN_REQUEST_INTERVAL_MS = 220L
     }
 
-    private val limiter = RateLimiter(MIN_REQUEST_INTERVAL_MS)
     private val mutex = Mutex()
     private val _status = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
@@ -99,7 +96,11 @@ class SyncEngine(
                 markers = settings.currentMarkers()
             } else if (markers.newestUts > 0L) {
                 // ---- 1. forward sync
-                val from = (markers.newestUts - 3 * 86_400L).coerceAtLeast(0L)
+                var from = (markers.newestUts - 3 * 86_400L).coerceAtLeast(0L)
+                // once: earlier versions stored own scrobbles without cover – load the last 14 days again
+                if (!settings.imagesRepaired()) {
+                    dao.oldestWithoutImage(now - 14 * 86_400L)?.let { from = minOf(from, it) }
+                }
                 var page = 1
                 while (true) {
                     _status.update { it.copy(phase = SyncPhase.NEW_SCROBBLES, page = page) }
@@ -109,6 +110,8 @@ class SyncEngine(
                     page++
                 }
                 settings.updateMarkers(newest = now)
+                settings.setImagesRepaired()
+                runCatching { dao.fillImagesFromAlbums(now - 60 * 86_400L) }
             }
 
             // ---- 2. backfill the complete history (parallel time windows)
@@ -136,7 +139,13 @@ class SyncEngine(
         val entities = page.tracks.filter { !it.nowPlaying && it.uts != null }.map {
             ScrobbleEntity(uts = it.uts!!, artist = it.artist, album = it.album, track = it.track, imageUrl = it.imageUrl)
         }
-        if (entities.isNotEmpty()) dao.insertAll(entities)
+        if (entities.isNotEmpty()) {
+            val ids = dao.insertAll(entities)
+            // already known (IGNORE → -1): add the cover if the stored copy has none
+            entities.zip(ids).forEach { (e, id) ->
+                if (id == -1L && !e.imageUrl.isNullOrBlank()) dao.fillImage(e.uts, e.artist, e.track, e.imageUrl)
+            }
+        }
         _status.update { it.copy(localCount = dao.count()) }
     }
 
@@ -145,8 +154,7 @@ class SyncEngine(
         var wait = 1_500L
         repeat(4) { attempt ->
             try {
-                limiter.acquire()
-                return block()
+                return block() // spacing between requests: LastFmClient's rate limiter
             } catch (c: CancellationException) {
                 throw c
             } catch (e: LastFmException) {
@@ -156,7 +164,6 @@ class SyncEngine(
             }
             delay(wait); wait *= 2
         }
-        limiter.acquire()
         return block()
     }
 
@@ -256,15 +263,3 @@ internal fun decodePlan(json: String): List<SyncEngine.Window>? = runCatching {
         SyncEngine.Window(l("from"), l("upper"), l("cursor"), (o.getValue("done") as kotlinx.serialization.json.JsonPrimitive).content.toBoolean())
     }
 }.getOrNull()
-
-/** Spaces request starts at least [intervalMs] apart, shared by all parallel workers. */
-class RateLimiter(private val intervalMs: Long) {
-    private val lock = Mutex()
-    private var last = 0L
-
-    suspend fun acquire() = lock.withLock {
-        val wait = last + intervalMs - System.currentTimeMillis()
-        if (wait > 0) delay(wait)
-        last = System.currentTimeMillis()
-    }
-}

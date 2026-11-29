@@ -55,6 +55,7 @@ import com.scrobblestats.app.domain.RankedItem
 import com.scrobblestats.app.domain.StatsSnapshot
 import com.scrobblestats.app.R
 import com.scrobblestats.app.ui.components.Artwork
+import com.scrobblestats.app.ui.components.artKey
 import com.scrobblestats.app.ui.components.RankMovement
 import com.scrobblestats.app.ui.components.rankMovementDescription
 import androidx.compose.foundation.clickable
@@ -191,13 +192,11 @@ private fun RankRow(rank: Int, item: RankedItem, maxPlays: Long, total: Long, on
                 )
                 RankMovement(rank, item)
             }
-            if (item.kind != ItemKind.ARTIST) {
-                Artwork(item.imageUrl, item.name, Modifier.size(44.dp))
-                Spacer(Modifier.width(12.dp))
-            } else {
-                Artwork(null, item.name, Modifier.size(44.dp), circle = true)
-                Spacer(Modifier.width(12.dp))
-            }
+            Artwork(
+                item.imageUrl.takeIf { item.kind != ItemKind.ARTIST }, item.name, Modifier.size(44.dp),
+                circle = item.kind == ItemKind.ARTIST, lookup = item.artKey(),
+            )
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(item.name, color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 item.subtitle?.let { Text(it, color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }

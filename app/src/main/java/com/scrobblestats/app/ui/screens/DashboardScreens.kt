@@ -82,16 +82,19 @@ fun OverviewScreen(
     showSourceNote: Boolean = true,
     streaks: com.scrobblestats.app.domain.Streaks? = null,
     extra: (@Composable () -> Unit)? = null,
+    /** Replaces the simple banner (own profile: controls, ♥ and song infos). */
+    nowPlayingSlot: (@Composable () -> Unit)? = null,
+    onOpenStreaks: (() -> Unit)? = null,
 ) {
     val label = periodLabel(period, custom)
     ScrollPage {
         ProfileHeader(profile, username)
-        NowPlayingBanner(nowPlaying)
+        if (nowPlayingSlot != null) nowPlayingSlot() else NowPlayingBanner(nowPlaying)
         KpiGrid(stats?.kpis, period)
         if (showSourceNote) SourceNote(stats)
         extra?.invoke()
         if (onOpenReview != null) ReviewBanner(onOpenReview)
-        streaks?.let { com.scrobblestats.app.ui.components.StreakCard(it) }
+        streaks?.let { com.scrobblestats.app.ui.components.StreakCard(it, onOpenStreaks, onOpenItem) }
         AppCard {
             SectionTitle(stringResource(R.string.section_top_artists), stringResource(R.string.section_top_artists_sub, label))
             BubbleChart(stats?.topArtists.orEmpty(), onOpen = onOpenItem)

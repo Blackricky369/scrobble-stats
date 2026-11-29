@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import com.scrobblestats.app.BuildConfig
 import com.scrobblestats.app.R
 import com.scrobblestats.app.SessionUi
+import com.scrobblestats.app.LoginMethod
 import com.scrobblestats.app.SetupState
 import com.scrobblestats.app.data.ExportFormat
 import com.scrobblestats.app.domain.AccentScheme
@@ -91,14 +93,17 @@ private val hidden = PasswordVisualTransformation()
 @Composable
 fun SetupScreen(
     state: SetupState,
-    onLogin: (username: String, apiKey: String, apiSecret: String?, password: String?) -> Unit,
+    onLogin: (username: String, apiKey: String, apiSecret: String?, password: String?, method: LoginMethod) -> Unit,
+    onReopenBrowser: () -> Unit = {},
+    onConfirmed: () -> Unit = {},
+    onCancelWeb: () -> Unit = {},
 ) {
     val color = LocalAccent.current
     var user by rememberSaveable { mutableStateOf("") }
     var key by rememberSaveable { mutableStateOf("") }
     var secret by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var advanced by rememberSaveable { mutableStateOf(false) }
+    var method by rememberSaveable { mutableStateOf(LoginMethod.WEB) }
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -114,6 +119,7 @@ fun SetupScreen(
             }
         }
         Spacer(Modifier.height(6.dp))
+        ApiKeyGuide()
         AppCard {
             SectionTitle(stringResource(R.string.setup_connect), stringResource(R.string.setup_connect_sub))
             OutlinedTextField(
@@ -127,48 +133,148 @@ fun SetupScreen(
                 leadingIcon = { Icon(Icons.Filled.Lock, null) }, singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                isError = key.isNotEmpty() && key.length != 32,
                 shape = RoundedCornerShape(14.dp), colors = appFieldColors(),
                 supportingText = { Text(stringResource(R.string.setup_api_key_hint), color = Amoled.TextMuted) },
             )
-            Spacer(Modifier.height(4.dp))
-            TextButton(onClick = { advanced = !advanced }) {
-                Text(stringResource(R.string.setup_optional_session), color = Amoled.TextSecondary)
-                Icon(if (advanced) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = Amoled.TextSecondary)
+            if (method != LoginMethod.STATS_ONLY) {
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    secret, { secret = it.trim() }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.setup_secret)) },
+                    leadingIcon = { Icon(Icons.Filled.Lock, null) }, singleLine = true, visualTransformation = hidden,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    isError = secret.isNotEmpty() && secret.length != 32,
+                    shape = RoundedCornerShape(14.dp), colors = appFieldColors(),
+                    supportingText = { Text(stringResource(R.string.setup_secret_hint), color = Amoled.TextMuted) },
+                )
             }
-            AnimatedVisibility(advanced) {
-                Column {
-                    Text(stringResource(R.string.setup_session_explain), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        secret, { secret = it.trim() }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.api_secret)) }, singleLine = true,
-                        visualTransformation = hidden, shape = RoundedCornerShape(14.dp), colors = appFieldColors(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        password, { password = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.setup_password)) }, singleLine = true,
-                        visualTransformation = hidden,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        shape = RoundedCornerShape(14.dp), colors = appFieldColors(),
-                    )
-                }
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.setup_method), color = Amoled.TextSecondary, style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MethodOption(LoginMethod.WEB, method, R.string.setup_method_web, R.string.setup_method_web_sub) { method = it }
+                MethodOption(LoginMethod.MOBILE, method, R.string.setup_method_mobile, R.string.setup_method_mobile_sub) { method = it }
+                MethodOption(LoginMethod.STATS_ONLY, method, R.string.setup_method_stats, R.string.setup_method_stats_sub) { method = it }
+            }
+            AnimatedVisibility(method == LoginMethod.MOBILE) {
+                OutlinedTextField(
+                    password, { password = it }, Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text(stringResource(R.string.setup_password)) },
+                    singleLine = true, visualTransformation = hidden,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = RoundedCornerShape(14.dp), colors = appFieldColors(),
+                    supportingText = { Text(stringResource(R.string.setup_password_hint), color = Amoled.TextMuted) },
+                )
             }
             state.error?.let {
                 Spacer(Modifier.height(6.dp))
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = { onLogin(user, key, secret.ifBlank { null }, password.ifBlank { null }) },
-                enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.Black),
-            ) {
-                if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
-                else Text(stringResource(R.string.setup_connect_button), fontWeight = FontWeight.Bold)
+            if (state.waitingForBrowser) {
+                androidx.compose.material3.Surface(shape = RoundedCornerShape(14.dp), color = Amoled.CardRaised, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(stringResource(R.string.setup_browser_wait), color = Amoled.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onConfirmed, Modifier.fillMaxWidth().height(48.dp), enabled = !state.busy, shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Amoled.OnAccent),
+                        ) {
+                            if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Amoled.OnAccent, strokeWidth = 2.dp)
+                            else Text(stringResource(R.string.session_browser_done), fontWeight = FontWeight.Bold)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onReopenBrowser, Modifier.weight(1f), enabled = !state.busy) { Text(stringResource(R.string.setup_browser_reopen), color = color) }
+                            TextButton(onCancelWeb, Modifier.weight(1f), enabled = !state.busy) { Text(stringResource(R.string.cancel), color = Amoled.TextSecondary) }
+                        }
+                    }
+                }
+            } else {
+                Button(
+                    onClick = { onLogin(user, key, secret.takeIf { method != LoginMethod.STATS_ONLY }, password.takeIf { method == LoginMethod.MOBILE }, method) },
+                    enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Amoled.OnAccent),
+                ) {
+                    if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Amoled.OnAccent, strokeWidth = 2.dp)
+                    else Text(
+                        stringResource(if (method == LoginMethod.WEB) R.string.setup_connect_web else R.string.setup_connect_button),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
         Text(stringResource(R.string.setup_privacy), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
     }
 }
+
+@Composable
+private fun MethodOption(value: LoginMethod, selected: LoginMethod, title: Int, sub: Int, onSelect: (LoginMethod) -> Unit) {
+    val color = LocalAccent.current
+    val sel = value == selected
+    androidx.compose.material3.Surface(
+        shape = RoundedCornerShape(12.dp), color = if (sel) color.copy(alpha = 0.12f) else Amoled.Card,
+        border = BorderStroke(if (sel) 2.dp else 1.dp, if (sel) color else Amoled.Outline),
+        modifier = Modifier.fillMaxWidth().semantics { this.selected = sel }.clickable(role = Role.RadioButton) { onSelect(value) },
+    ) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.RadioButton(
+                sel, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = color, unselectedColor = Amoled.TextSecondary),
+            )
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(title), color = if (sel) color else Amoled.TextPrimary, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(sub), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/** First start: how to get a free Last.fm API key + secret, with links straight to the form. */
+@Composable
+private fun ApiKeyGuide() {
+    val color = LocalAccent.current
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    var open by rememberSaveable { mutableStateOf(true) }
+    AppCard {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.setup_guide_title), color = Amoled.TextPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.setup_guide_sub), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = color)
+        }
+        AnimatedVisibility(open) {
+            Column {
+                Spacer(Modifier.height(6.dp))
+                listOf(R.string.setup_guide_1, R.string.setup_guide_2, R.string.setup_guide_3, R.string.setup_guide_4, R.string.setup_guide_5).forEachIndexed { i, res ->
+                    Row(Modifier.padding(top = 8.dp)) {
+                        Text("${i + 1}.", color = color, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(res), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                            when (i) {
+                                0 -> TextButton({ runCatching { uri.openUri(CREATE_URL) } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                                    Text("last.fm/api/account/create ↗", color = color, fontWeight = FontWeight.SemiBold)
+                                }
+                                1 -> androidx.compose.foundation.text.selection.SelectionContainer {
+                                    Text(
+                                        "scrobblestats://auth", color = Amoled.TextPrimary, fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).background(Amoled.CardRaised).padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                                3 -> TextButton({ runCatching { uri.openUri(ACCOUNTS_URL) } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                                    Text("last.fm/api/accounts ↗", color = color, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val CREATE_URL = "https://www.last.fm/api/account/create"
+private const val ACCOUNTS_URL = "https://www.last.fm/api/accounts"
 
 // ===================================================================== settings
 
@@ -188,15 +294,26 @@ fun SettingsScreen(
     onSyncNow: () -> Unit,
     onResetData: () -> Unit,
     onExport: (ExportFormat) -> Unit,
-    onMobileLogin: (String, String) -> Unit,
-    onWebAuth: (String) -> Unit,
+    /** (secret, password, optional new API key of the same Last.fm app) */
+    onMobileLogin: (String, String, String) -> Unit,
+    /** (secret, optional new API key) */
+    onWebAuth: (String, String) -> Unit,
     onCompleteWebAuth: () -> Unit,
     onDisconnect: () -> Unit,
     onLogout: () -> Unit,
+    /** Extra content in the sync card (interval). */
+    syncExtra: @Composable ColumnScope.() -> Unit = {},
+    /** Extra content in the appearance card (light mode, time ranges). */
+    appearanceExtra: @Composable ColumnScope.() -> Unit = {},
+    /** Cards below the sync card (scrobbling, song infos, notifications). */
+    afterSync: @Composable () -> Unit = {},
+    /** Cards above "privacy" (backup, storage). */
+    beforePrivacy: @Composable () -> Unit = {},
 ) {
     val color = LocalAccent.current
     var secret by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var newKey by rememberSaveable { mutableStateOf("") }
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
 
     Column(
@@ -224,12 +341,13 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_auto_sync), color = Amoled.TextPrimary)
                     Text(stringResource(R.string.settings_auto_sync_sub), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(autoSync, onAutoSync, colors = SwitchDefaults.colors(checkedTrackColor = color, checkedThumbColor = Color.Black))
+                Switch(autoSync, onAutoSync, colors = SwitchDefaults.colors(checkedTrackColor = color, checkedThumbColor = Amoled.OnAccent))
             }
             Spacer(Modifier.height(8.dp))
+            syncExtra()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onSyncNow, Modifier.weight(1f), enabled = !sync.running, shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.Black)) { Text(stringResource(R.string.sync_now)) }
+                    colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Amoled.OnAccent)) { Text(stringResource(R.string.sync_now)) }
                 OutlinedButton(onResetData, Modifier.weight(1f), enabled = !sync.running, shape = RoundedCornerShape(12.dp)) {
                     Text(stringResource(R.string.sync_rebuild), color = color)
                 }
@@ -251,7 +369,10 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(10.dp))
             ColorGrid(accent, onAccent)
+            appearanceExtra()
         }
+
+        afterSync()
 
         AppCard {
             SectionTitle(stringResource(R.string.settings_data), stringResource(R.string.settings_data_sub))
@@ -282,10 +403,20 @@ fun SettingsScreen(
             } else {
                 Text(stringResource(R.string.session_explain), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
+                SessionGuide()
+                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     secret, { secret = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(if (hasApiSecret) R.string.api_secret_saved else R.string.api_secret)) },
                     visualTransformation = hidden, shape = RoundedCornerShape(14.dp), colors = appFieldColors(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    newKey, { newKey = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.session_new_key)) },
+                    supportingText = { Text(stringResource(R.string.session_new_key_hint), color = Amoled.TextMuted) },
+                    isError = newKey.isNotEmpty() && newKey.length != 32,
+                    shape = RoundedCornerShape(14.dp), colors = appFieldColors(),
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
@@ -294,12 +425,13 @@ fun SettingsScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
                 Spacer(Modifier.height(8.dp))
+                val keyOk = newKey.isEmpty() || newKey.length == 32
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ onMobileLogin(secret, password); password = "" }, Modifier.weight(1f), enabled = !session.busy && password.isNotEmpty(),
-                        shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.Black)) {
+                    Button({ onMobileLogin(secret, password, newKey); password = "" }, Modifier.weight(1f), enabled = !session.busy && password.isNotEmpty() && keyOk,
+                        shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Amoled.OnAccent)) {
                         Text(stringResource(R.string.session_mobile_login))
                     }
-                    OutlinedButton({ onWebAuth(secret) }, Modifier.weight(1f), enabled = !session.busy, shape = RoundedCornerShape(12.dp)) {
+                    OutlinedButton({ onWebAuth(secret, newKey) }, Modifier.weight(1f), enabled = !session.busy && keyOk, shape = RoundedCornerShape(12.dp)) {
                         Text(stringResource(R.string.session_web_login), color = color)
                     }
                 }
@@ -311,6 +443,8 @@ fun SettingsScreen(
             session.message?.let { Text(it, color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall) }
             session.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
+
+        beforePrivacy()
 
         AppCard {
             SectionTitle(stringResource(R.string.settings_privacy))
@@ -337,6 +471,39 @@ fun SettingsScreen(
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** Step-by-step: where the API secret is and how to connect the session. */
+@Composable
+private fun SessionGuide() {
+    val color = LocalAccent.current
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.material3.Surface(shape = RoundedCornerShape(14.dp), color = Amoled.CardRaised, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.guide_title), color = color, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = color)
+            }
+            if (open) {
+                listOf(R.string.guide_1, R.string.guide_2, R.string.guide_3, R.string.guide_4, R.string.guide_5).forEachIndexed { i, res ->
+                    Row(Modifier.padding(top = 8.dp)) {
+                        Text("${i + 1}.", color = color, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+                        Text(stringResource(res), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ runCatching { uri.openUri(ACCOUNTS_URL) } }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        Text(stringResource(R.string.guide_open_accounts), color = color, maxLines = 1)
+                    }
+                    OutlinedButton({ runCatching { uri.openUri(CREATE_URL) } }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        Text(stringResource(R.string.guide_create), color = color, maxLines = 1)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -412,11 +579,11 @@ private fun ColorGrid(selected: AccentScheme, onSelect: (AccentScheme) -> Unit) 
                 row.forEach { a ->
                     val sel = a == selected
                     val name = stringResource(a.labelRes)
-                    val c = Color(a.argb)
+                    val c = Color(if (Amoled.isLight) a.lightArgb else a.argb)
                     Box(
                         Modifier.size(48.dp)
                             .clip(CircleShape)
-                            .then(if (sel) Modifier.border(3.dp, Color.White, CircleShape) else Modifier.border(1.dp, Amoled.Outline, CircleShape))
+                            .then(if (sel) Modifier.border(3.dp, Amoled.TextPrimary, CircleShape) else Modifier.border(1.dp, Amoled.Outline, CircleShape))
                             .padding(if (sel) 6.dp else 4.dp)
                             .clip(CircleShape)
                             .background(c)

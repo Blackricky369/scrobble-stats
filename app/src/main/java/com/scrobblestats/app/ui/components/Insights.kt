@@ -1,6 +1,8 @@
 package com.scrobblestats.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -175,7 +177,7 @@ private fun GenreRow(g: Genre, me: Double, avg: Double?, highlighted: Boolean) {
 
 /** Taste match with another user (friend profile). */
 @Composable
-fun CompatibilityCard(c: Compatibility?, loading: Boolean, friendName: String) {
+fun CompatibilityCard(c: Compatibility?, loading: Boolean, friendName: String, tooFew: Boolean = false) {
     val accent = LocalAccent.current
     AppCard {
         SectionTitle(stringResource(R.string.compat_title), stringResource(R.string.compat_sub, friendName))
@@ -209,6 +211,7 @@ fun CompatibilityCard(c: Compatibility?, loading: Boolean, friendName: String) {
                 GenreRadar(c.mine, c.theirs, stringResource(R.string.genre_you), friendName, selected) { selected = it }
             }
             loading -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = accent, trackColor = Amoled.Outline)
+            tooFew -> Text(stringResource(R.string.compat_too_few, friendName), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodyMedium)
             else -> EmptyHint(stringResource(R.string.empty_data))
         }
     }
@@ -216,10 +219,12 @@ fun CompatibilityCard(c: Compatibility?, loading: Boolean, friendName: String) {
 
 /** Listening streaks and milestone scrobbles (overview). */
 @Composable
-fun StreakCard(s: Streaks) {
+fun StreakCard(s: Streaks, onOpen: (() -> Unit)? = null, onOpenItem: ((com.scrobblestats.app.domain.RankedItem) -> Unit)? = null) {
     val accent = LocalAccent.current
-    AppCard {
-        SectionTitle(stringResource(R.string.streak_title))
+    AppCard(if (onOpen != null) Modifier.clickable(onClickLabel = stringResource(R.string.streak_open), onClick = onOpen) else Modifier) {
+        SectionTitle(stringResource(R.string.streak_title), trailing = onOpen?.let {
+            { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = accent) }
+        })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StreakCell(Modifier.weight(1f), "🔥 " + pluralStringResource(R.plurals.days_count, s.current, s.current.fmt()), stringResource(R.string.streak_current))
             StreakCell(Modifier.weight(1f), "🏆 " + pluralStringResource(R.plurals.days_count, s.longest, s.longest.fmt()), stringResource(R.string.streak_longest))
@@ -242,7 +247,14 @@ fun StreakCard(s: Streaks) {
             Spacer(Modifier.height(14.dp))
             s.milestones.takeLast(4).reversed().forEach { m ->
                 val description = stringResource(R.string.a11y_milestone, m.number.fmt(), m.track, m.artist, formatDate(m.uts, "dMMMyyyy"))
-                Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .then(if (onOpenItem != null) Modifier.clickable(onClickLabel = stringResource(R.string.details)) {
+                            onOpenItem(com.scrobblestats.app.domain.RankedItem(com.scrobblestats.app.domain.ItemKind.TRACK, m.track, m.artist, 0, null))
+                        } else Modifier)
+                        .clearAndSetSemantics { contentDescription = description }.padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text("#" + m.number.fmt(), Modifier.width(84.dp), color = accent, fontWeight = FontWeight.Bold)
                     Column(Modifier.weight(1f)) {
                         Text(m.track, color = Amoled.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)

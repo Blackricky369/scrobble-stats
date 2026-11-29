@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Compact home screen widget (1 row): track, media controls, today's count, refresh -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -7,7 +8,10 @@
     android:baselineAligned="false"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="14dp">
+    android:paddingStart="14dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="8dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -47,9 +51,42 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/widget_controls"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
+        android:layout_marginStart="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/widget_prev"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@string/ctl_previous"
+            android:padding="5dp"
+            android:src="@drawable/ic_skip_previous" />
+
+        <ImageView
+            android:id="@+id/widget_play"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@string/ctl_play_pause"
+            android:padding="5dp"
+            android:src="@drawable/ic_play" />
+
+        <ImageView
+            android:id="@+id/widget_next"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@string/ctl_next"
+            android:padding="5dp"
+            android:src="@drawable/ic_skip_next" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
         android:gravity="end"
         android:orientation="vertical">
 
@@ -73,7 +110,7 @@
         android:id="@+id/widget_refresh"
         android:layout_width="36dp"
         android:layout_height="36dp"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="4dp"
         android:contentDescription="@string/widget_refresh"
         android:padding="8dp"
         android:src="@drawable/ic_refresh" />

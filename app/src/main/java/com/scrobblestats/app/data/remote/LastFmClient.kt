@@ -34,7 +34,25 @@ data class RecentPage(val tracks: List<RecentTrack>, val page: Int, val totalPag
 
 data class ChartPage(val items: List<RankedItem>, val total: Long)
 
-class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscrobbler.com/") {
+/** One entry of a track.scrobble batch. */
+data class ScrobbleRequest(
+    val artist: String,
+    val track: String,
+    val timestamp: Long,
+    val album: String = "",
+    val albumArtist: String = "",
+    val durationSec: Int = 0,
+)
+
+/** Per-entry answer of track.scrobble. [ignoredCode]: 0 = accepted, see Last.fm docs for the others. */
+data class ScrobbleResult(val accepted: Boolean, val ignoredCode: Int, val ignoredMessage: String?, val artist: String?, val track: String?, val album: String?)
+
+class LastFmClient(
+    okHttp: OkHttpClient,
+    baseUrl: String = "https://ws.audioscrobbler.com/",
+    /** All requests of the app share this limiter: stays below Last.fm's ~5 requests per second. */
+    private val limiter: RateLimiter = RateLimiter(MIN_REQUEST_INTERVAL_MS),
+) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     private val api: LastFmApi = Retrofit.Builder()
@@ -52,6 +70,7 @@ class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscro
             put("api_key", apiKey)
             put("format", "json")
         }
+        limiter.acquire()
         val res = try {
             parse(api.get(all))
         } catch (e: HttpException) {
@@ -68,6 +87,7 @@ class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscro
             put("api_key", apiKey)
         }
         val signed = base + mapOf("api_sig" to sign(base, secret), "format" to "json")
+        limiter.acquire()
         val res = try {
             parse(api.post(signed))
         } catch (e: HttpException) {
@@ -84,6 +104,7 @@ class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscro
             put("api_key", apiKey)
         }
         val signed = base + mapOf("api_sig" to sign(base, secret), "format" to "json")
+        limiter.acquire()
         val res = try {
             parse(api.get(signed))
         } catch (e: HttpException) {
@@ -269,6 +290,53 @@ class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscro
         ) to image
     }
 
+    // ---------------------------------------------------------------- scrobbling (needs a session key)
+
+    /** Submits up to 50 scrobbles in one request (track.scrobble). Results are in the order of [items]. */
+    suspend fun scrobble(apiKey: String, secret: String, sessionKey: String, items: List<ScrobbleRequest>): List<ScrobbleResult> {
+        require(items.size in 1..50)
+        val params = buildMap {
+            put("sk", sessionKey)
+            items.forEachIndexed { i, s ->
+                put("artist[$i]", s.artist); put("track[$i]", s.track); put("timestamp[$i]", s.timestamp.toString())
+                if (s.album.isNotBlank()) put("album[$i]", s.album)
+                if (s.albumArtist.isNotBlank()) put("albumArtist[$i]", s.albumArtist)
+                if (s.durationSec > 0) put("duration[$i]", s.durationSec.toString())
+            }
+        }
+        val root = signedPost(apiKey, secret, "track.scrobble", params).obj("scrobbles")
+            ?: throw LastFmException(-1, "Invalid response")
+        return parseScrobbleResults(root, items.size)
+    }
+
+    suspend fun updateNowPlaying(apiKey: String, secret: String, sessionKey: String, artist: String, track: String, album: String, durationSec: Int) {
+        val params = buildMap {
+            put("sk", sessionKey); put("artist", artist); put("track", track)
+            if (album.isNotBlank()) put("album", album)
+            if (durationSec > 0) put("duration", durationSec.toString())
+        }
+        signedPost(apiKey, secret, "track.updateNowPlaying", params)
+    }
+
+    suspend fun love(apiKey: String, secret: String, sessionKey: String, artist: String, track: String, love: Boolean) {
+        signedPost(apiKey, secret, if (love) "track.love" else "track.unlove", mapOf("sk" to sessionKey, "artist" to artist, "track" to track))
+    }
+
+    /** track.getInfo for the "now playing" infos: tags, own play count, listeners, loved. */
+    suspend fun trackInfo(apiKey: String, artist: String, track: String, username: String): com.scrobblestats.app.domain.LastFmTrackInfo? {
+        val o = try {
+            call(apiKey, "track.getinfo", mapOf("artist" to artist, "track" to track, "username" to username, "autocorrect" to "1")).obj("track")
+        } catch (e: LastFmException) {
+            if (e.code == 6) return null else throw e
+        } ?: return null
+        return com.scrobblestats.app.domain.LastFmTrackInfo(
+            tags = (o.obj("toptags"))?.list("tag").orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.take(8),
+            userPlaycount = o.long("userplaycount"),
+            listeners = o.long("listeners"),
+            loved = o.str("userloved")?.let { it == "1" },
+        )
+    }
+
     // ---------------------------------------------------------------- authentication
 
     /** Mobile session login (needs API secret + password; password is never stored). */
@@ -312,6 +380,27 @@ class LastFmClient(okHttp: OkHttpClient, baseUrl: String = "https://ws.audioscro
     }
 
     companion object {
+        /** Minimum time between two Last.fm requests: stays below the allowed ~5 per second. */
+        const val MIN_REQUEST_INTERVAL_MS = 220L
+
+        /** Pure – unit tested. Last.fm returns a single object instead of an array for one scrobble. */
+        fun parseScrobbleResults(root: JsonObject, count: Int): List<ScrobbleResult> {
+            val list = root.list("scrobble")
+            return (0 until count).map { i ->
+                val s = list.getOrNull(i) as? JsonObject
+                val ignored = s?.obj("ignoredMessage")
+                val code = ignored?.int("code") ?: 0
+                ScrobbleResult(
+                    accepted = s != null && code == 0,
+                    ignoredCode = if (s == null) -1 else code,
+                    ignoredMessage = ignored?.str("#text")?.takeIf { it.isNotBlank() },
+                    artist = s?.obj("artist")?.str("#text"),
+                    track = s?.obj("track")?.str("#text"),
+                    album = s?.obj("album")?.str("#text"),
+                )
+            }
+        }
+
         /** Strips the HTML link Last.fm appends ("Read more on Last.fm") and any tags/entities. */
         fun cleanSummary(raw: String): String = raw
             .replace(Regex("<a [^>]*>.*?</a>", RegexOption.DOT_MATCHES_ALL), "")

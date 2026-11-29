@@ -1,0 +1,8 @@
+• Selbst scrobbeln: „Läuft gerade“, Doppelte-Erkennung, Offline-Warteschlange, Player-Auswahl
+• Anmeldung mit Anleitung, Web- oder Mobile-Login gleich beim Start
+• ♥ und Musiksteuerung in „Läuft gerade“ und im Widget
+• Song-Infos von Deezer, Last.fm und Hörprobe – einzeln schaltbar
+• Künstlerbilder von Deezer
+• Tab „Zuletzt“ mit Suche und „Heute vor X Jahren“
+• Serien, Abzeichen, Erinnerung, Wochenbericht
+• Heller Modus, Zeiträume, Sicherung, Speicher

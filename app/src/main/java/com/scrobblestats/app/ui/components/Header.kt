@@ -119,7 +119,7 @@ fun NowPlayingBanner(np: NowPlaying?) {
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Artwork(item.imageUrl, item.album ?: item.track, Modifier.size(52.dp))
+                Artwork(item.imageUrl, item.album ?: item.track, Modifier.size(52.dp), lookup = com.scrobblestats.app.data.ArtKey.forScrobble(item.artist, item.album, item.track))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.now_playing_label).uppercase(), color = accent, style = MaterialTheme.typography.labelSmall)

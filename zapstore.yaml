@@ -17,9 +17,13 @@ description: |
   - Year in review to share, custom date ranges, home screen widget
   - Export as CSV/JSON, other public profiles with music compatibility
   - Streaks & milestones, fast resumable sync, widget with live mode
-  - English and German, screen reader support, AMOLED black with 8 accent colours
+  - English and German, screen reader support, AMOLED black or light theme with 8 accent colours
+  - Optional own scrobbling with offline queue, ♥ and playback controls in the app and widget
+  - Song infos from Deezer and Last.fm plus an on-device analysis of the preview
+  - Recently played with search across your history, "on this day", weekly report
 
-  No Google services, no tracking, no own server – works on stock Android and GrapheneOS.
+  No Google services, no tracking, no own server – only Last.fm and Deezer are contacted.
+  Works on stock Android and GrapheneOS.
   Requires a free Last.fm API key. Not an official Last.fm app.
 license: MIT
 website: https://github.com/Blackricky369/scrobble-stats

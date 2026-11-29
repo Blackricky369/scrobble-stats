@@ -1,0 +1,8 @@
+• Scrobble yourself: Last.fm rules, now playing, duplicate check, offline queue, player choice
+• Easy sign-in with a guide – web or mobile login right at the start
+• ♥ and playback controls in "Now playing" and the widget
+• Song infos from Deezer, Last.fm and the preview – each switchable
+• Artist pictures from Deezer
+• "Recent" tab with search and "On this day"
+• Streaks, badges, reminder, weekly report
+• Light mode, time ranges, backup, storage

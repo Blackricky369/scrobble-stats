@@ -24,16 +24,19 @@ data class TimeRange(val period: Period, val fromUts: Long, val toUts: Long) {
     val days: Double get() = lengthSec / 86_400.0
 }
 
-/** Accent colours (all checked for ≥ 4.5:1 contrast on the dark cards and with black button text). */
-enum class AccentScheme(val labelRes: Int, val argb: Long) {
-    NEON_BLUE(R.string.accent_blue, 0xFF00A8FF),
-    LASTFM_RED(R.string.accent_red, 0xFFFF2A4B),
-    VIOLET(R.string.accent_violet, 0xFFA78BFA),
-    EMERALD(R.string.accent_emerald, 0xFF10D48E),
-    ORANGE(R.string.accent_orange, 0xFFFF8A3D),
-    PINK(R.string.accent_pink, 0xFFFF5CA8),
-    CYAN(R.string.accent_cyan, 0xFF22D3EE),
-    GOLD(R.string.accent_gold, 0xFFFFC233),
+/**
+ * Accent colours. [argb] is checked for ≥ 4.5:1 contrast on the dark cards and with black button text,
+ * [lightArgb] (light mode) for ≥ 4.5:1 on white cards and with white button text.
+ */
+enum class AccentScheme(val labelRes: Int, val argb: Long, val lightArgb: Long) {
+    NEON_BLUE(R.string.accent_blue, 0xFF00A8FF, 0xFF0068B5),
+    LASTFM_RED(R.string.accent_red, 0xFFFF2A4B, 0xFFC8102E),
+    VIOLET(R.string.accent_violet, 0xFFA78BFA, 0xFF6544D0),
+    EMERALD(R.string.accent_emerald, 0xFF10D48E, 0xFF007A50),
+    ORANGE(R.string.accent_orange, 0xFFFF8A3D, 0xFFB43C00),
+    PINK(R.string.accent_pink, 0xFFFF5CA8, 0xFFB51E6E),
+    CYAN(R.string.accent_cyan, 0xFF22D3EE, 0xFF00708A),
+    GOLD(R.string.accent_gold, 0xFFFFC233, 0xFF8A5A00),
 }
 
 enum class AppLanguage(val tag: String) { SYSTEM(""), GERMAN("de"), ENGLISH("en") }
@@ -232,4 +235,146 @@ data class Streaks(
     val milestones: List<Milestone>,
     val nextMilestone: Long?,
     val total: Long,
+)
+
+// ---------------------------------------------------------------- 1.4: friends, song infos, streaks
+
+data class SavedFriend(val name: String, val pinned: Boolean, val lastUsed: Long)
+
+/** Where a song info comes from – decides which request is needed to load it. */
+enum class InfoGroup(val labelRes: Int) {
+    DEEZER_SONG(R.string.info_group_song),
+    DEEZER_ALBUM(R.string.info_group_album),
+    DEEZER_ARTIST(R.string.info_group_artist),
+    AUDIO(R.string.info_group_audio),
+    LASTFM(R.string.info_group_lastfm),
+}
+
+/**
+ * Every single info under "now playing". [needsTrackDetails]: only in Deezer's /track/{id}
+ * (the search result already has duration, popularity and the explicit flag).
+ */
+enum class InfoField(val group: InfoGroup, val labelRes: Int, val needsTrackDetails: Boolean = false) {
+    RELEASE_DATE(InfoGroup.DEEZER_SONG, R.string.info_release_date, true),
+    DURATION(InfoGroup.DEEZER_SONG, R.string.info_duration),
+    BPM(InfoGroup.DEEZER_SONG, R.string.info_bpm, true),
+    GAIN(InfoGroup.DEEZER_SONG, R.string.info_gain, true),
+    POPULARITY(InfoGroup.DEEZER_SONG, R.string.info_popularity),
+    EXPLICIT(InfoGroup.DEEZER_SONG, R.string.info_explicit),
+    ISRC(InfoGroup.DEEZER_SONG, R.string.info_isrc, true),
+    CONTRIBUTORS(InfoGroup.DEEZER_SONG, R.string.info_contributors, true),
+    TRACK_NUMBER(InfoGroup.DEEZER_SONG, R.string.info_track_number, true),
+    COUNTRIES(InfoGroup.DEEZER_SONG, R.string.info_countries, true),
+    LABEL(InfoGroup.DEEZER_ALBUM, R.string.info_label),
+    GENRE(InfoGroup.DEEZER_ALBUM, R.string.info_genre),
+    ALBUM_TYPE(InfoGroup.DEEZER_ALBUM, R.string.info_album_type),
+    TRACK_COUNT(InfoGroup.DEEZER_ALBUM, R.string.info_track_count),
+    ALBUM_FANS(InfoGroup.DEEZER_ALBUM, R.string.info_album_fans),
+    ARTIST_FANS(InfoGroup.DEEZER_ARTIST, R.string.info_artist_fans),
+    ALBUM_COUNT(InfoGroup.DEEZER_ARTIST, R.string.info_album_count),
+    LOUDNESS(InfoGroup.AUDIO, R.string.info_loudness),
+    PEAK(InfoGroup.AUDIO, R.string.info_peak),
+    BASS(InfoGroup.AUDIO, R.string.info_bass),
+    LOWEST_TONE(InfoGroup.AUDIO, R.string.info_lowest_tone),
+    TAGS(InfoGroup.LASTFM, R.string.info_tags),
+    YOUR_PLAYS(InfoGroup.LASTFM, R.string.info_your_plays),
+    FIRST_LISTEN(InfoGroup.LASTFM, R.string.info_first_listen),
+    LISTENERS(InfoGroup.LASTFM, R.string.info_listeners),
+}
+
+data class DeezerTrack(
+    val id: Long,
+    val title: String,
+    val durationSec: Int?,
+    val rank: Long?,
+    val explicit: Boolean?,
+    val previewUrl: String?,
+    val albumId: Long?,
+    val artistId: Long?,
+    val coverUrl: String?,
+    // from /track/{id}
+    val releaseDate: String? = null,
+    val bpm: Double? = null,
+    val gainDb: Double? = null,
+    val isrc: String? = null,
+    val contributors: List<String>? = null,
+    val trackPosition: Int? = null,
+    val diskNumber: Int? = null,
+    val countries: Int? = null,
+    val detailsLoaded: Boolean = false,
+)
+
+data class DeezerAlbum(val label: String?, val genres: List<String>, val type: String?, val tracks: Int?, val fans: Long?)
+data class DeezerArtist(val fans: Long?, val albums: Int?)
+
+/** Result of analysing the 30 s preview. */
+data class AudioStats(
+    /** Integrated loudness (ITU-R BS.1770) in LUFS. */
+    val lufs: Double?,
+    /** Sample peak in dBFS (e.g. -1.0). */
+    val peakDb: Double?,
+    /** Share of the energy below 120 Hz (0..1). */
+    val bassShare: Double?,
+    /** Lowest frequency with a strong spectral peak, in Hz. */
+    val lowestToneHz: Double?,
+)
+
+data class LastFmTrackInfo(
+    val tags: List<String>,
+    val userPlaycount: Long?,
+    val listeners: Long?,
+    val loved: Boolean?,
+)
+
+/** Everything loaded for the expandable info block under "now playing". */
+data class TrackInfoUi(
+    val key: String,
+    val loading: Boolean = false,
+    val deezer: DeezerTrack? = null,
+    val album: DeezerAlbum? = null,
+    val artist: DeezerArtist? = null,
+    val audio: AudioStats? = null,
+    val audioLoading: Boolean = false,
+    val lastFm: LastFmTrackInfo? = null,
+    val localPlays: Long? = null,
+    val firstListenUts: Long? = null,
+    val notFound: Boolean = false,
+    val error: String? = null,
+)
+
+/** A media app that played something while live mode was on. [allowed]: scrobbled, [control]: buttons may control it. */
+data class PlayerApp(val packageName: String, val label: String, val allowed: Boolean, val control: Boolean = true)
+
+/** One year of "on this day". */
+data class OnThisDay(val yearsAgo: Int, val dateUts: Long, val scrobbles: Long, val topTracks: List<RankedItem>)
+
+data class DayCount(val date: java.time.LocalDate, val count: Int)
+
+data class ArtistStreak(val artist: String, val longest: Int, val current: Int, val endDate: java.time.LocalDate?)
+
+enum class BadgeKind { STREAK, SCROBBLES, ARTISTS, NIGHT, DAY }
+
+data class Badge(val kind: BadgeKind, val threshold: Long, val achieved: Boolean, val progress: Long)
+
+data class MilestoneForecast(val number: Long, val remaining: Long, val etaUts: Long?)
+
+/** The full "streaks & milestones" page. */
+data class StreakDetails(
+    val streaks: Streaks,
+    val days: List<DayCount>,          // last 53 weeks, oldest first, every day present
+    val perDayAvg30: Double,
+    val upcoming: List<MilestoneForecast>,
+    val badges: List<Badge>,
+    val artistStreaks: List<ArtistStreak>,
+)
+
+/** Weekly listening summary for the Sunday notification. */
+data class WeekReport(
+    val scrobbles: Long,
+    val previous: Long,
+    val topArtist: String?,
+    val topTrack: String?,
+    val topTrackArtist: String?,
+    val newArtists: Long,
+    val activeDays: Int,
 )
