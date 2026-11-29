@@ -1,1 +1,1 @@
-Your Last.fm statistics – serverless, private, works offline
+Last.fm statistics and scrobbler – serverless, private, works offline

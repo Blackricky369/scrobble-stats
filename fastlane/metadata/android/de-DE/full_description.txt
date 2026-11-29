@@ -1,4 +1,4 @@
-<p><b>Scrobble Stats</b> zeigt deine Last.fm-Statistiken als native Android-App. Die komplette Scrobble-Historie wird lokal auf dem Gerät gespiegelt – alle Auswertungen funktionieren blitzschnell und offline.</p>
+<p><b>Scrobble Stats</b> ist eine native Android-App für Last.fm – <b>nur für Statistiken</b> (Benutzername und kostenloser API-Key genügen) oder für <b>Statistiken und Scrobbeln</b> (Web- oder Mobile-Login gleich beim ersten Start). Die komplette Scrobble-Historie wird lokal auf dem Gerät gespiegelt – alle Auswertungen funktionieren blitzschnell und offline.</p>
 <ul>
 <li>Profil mit Live-„Läuft gerade“-Banner und Kennzahlen im Vergleich zum Vorzeitraum</li>
 <li>Bubble-Chart der Top-Künstler, Hör-Verlauf, Künstler-Verteilung</li>
