@@ -164,8 +164,10 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     vm.openUrl.collect { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } }
                 }
+                val deezerImages by vm.deezerImages.collectAsStateWithLifecycle()
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.scrobblestats.app.ui.components.LocalArtwork provides (application as ScrobbleStatsApp).container.artwork,
+                    com.scrobblestats.app.ui.components.LocalArtworkEnabled provides deezerImages,
                 ) { Root(vm) }
             }
         }

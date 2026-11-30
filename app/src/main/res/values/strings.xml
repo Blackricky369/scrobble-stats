@@ -599,5 +599,5 @@
     <string name="setup_error_password">Please enter your Last.fm password.</string>
     <string name="compat_too_few">%1$s has too few scrobbles for a comparison yet.</string>
     <string name="deezer_images">Pictures from Deezer</string>
-    <string name="deezer_images_sub">Artist pictures and missing covers – Last.fm no longer provides artist pictures.</string>
+    <string name="deezer_images_sub">Artist pictures and replacement covers when Last.fm has none or it does not load. Off: Deezer is not asked for pictures.</string>
 </resources>

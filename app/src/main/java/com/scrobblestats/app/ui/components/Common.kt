@@ -176,6 +176,9 @@ fun PeriodChips(
 /** Looks up pictures Last.fm does not deliver (artist pictures, missing covers); null in previews/tests. */
 val LocalArtwork = androidx.compose.runtime.staticCompositionLocalOf<com.scrobblestats.app.data.ArtworkRepository?> { null }
 
+/** Setting "Pictures from Deezer" – off: no lookups, pictures already shown disappear at once. */
+val LocalArtworkEnabled = androidx.compose.runtime.compositionLocalOf { true }
+
 /**
  * Cover or artist picture. Without [url] – or when [url] cannot be loaded (CDN changed, host
  * blocked, 404 …) – [lookup] (if given) finds one on Deezer; until then, and when there is none,
@@ -183,7 +186,7 @@ val LocalArtwork = androidx.compose.runtime.staticCompositionLocalOf<com.scrobbl
  */
 @Composable
 fun Artwork(url: String?, fallbackText: String, modifier: Modifier = Modifier, circle: Boolean = false, lookup: com.scrobblestats.app.data.ArtKey? = null) {
-    val repo = LocalArtwork.current
+    val repo = LocalArtwork.current.takeIf { LocalArtworkEnabled.current }
     var failed by androidx.compose.runtime.remember(url) { androidx.compose.runtime.mutableStateOf(false) }
     if (lookup != null && repo != null && (url.isNullOrBlank() || failed)) {
         val found by androidx.compose.runtime.produceState(repo.cached(lookup), lookup.id) { value = repo.resolve(lookup) }
