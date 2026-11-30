@@ -28,13 +28,27 @@ import java.util.concurrent.TimeUnit
 class HostAllowlist(private val suffixes: List<String> = ALLOWED) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
         val host = chain.request().url.host.lowercase()
-        if (!isAllowed(host, suffixes)) throw IOException("Blocked host: $host")
+        if (!isAllowed(host, suffixes)) {
+            // once per host and app start, so a changed CDN shows up in the log right away
+            if (reported.add(host)) ErrorLog.log("net", "blocked host: $host")
+            throw IOException("Blocked host: $host")
+        }
         return chain.proceed(chain.request())
     }
 
     companion object {
-        val ALLOWED = listOf("last.fm", "audioscrobbler.com", "lastfm.freetls.fastly.net", "deezer.com", "dzcdn.net")
-        fun isAllowed(host: String, suffixes: List<String> = ALLOWED) = suffixes.any { host == it || host.endsWith(".$it") }
+        val ALLOWED = listOf("last.fm", "audioscrobbler.com", "deezer.com", "dzcdn.net")
+
+        /**
+         * Last.fm's image CDN: lastfm.freetls.fastly.net, since 2026 lastfm-img.freetls.fastly.net
+         * (older: lastfm-img2.akamaized.net). Only hosts starting with "lastfm" – not all of Fastly.
+         */
+        private val LASTFM_CDN = Regex("^lastfm[a-z0-9-]*\\.(freetls\\.fastly\\.net|akamaized\\.net)$")
+
+        private val reported = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+        fun isAllowed(host: String, suffixes: List<String> = ALLOWED) =
+            suffixes.any { host == it || host.endsWith(".$it") } || LASTFM_CDN.matches(host)
     }
 }
 

@@ -58,9 +58,14 @@ class FeatureLogicTest {
     }
 
     @Test fun hostAllowlist() {
-        listOf("ws.audioscrobbler.com", "lastfm.freetls.fastly.net", "www.last.fm", "api.deezer.com", "cdnt-preview.dzcdn.net", "e-cdns-images.dzcdn.net")
-            .forEach { assertTrue(it, HostAllowlist.isAllowed(it)) }
-        listOf("evil.com", "last.fm.evil.com", "deezer.com.attacker.net", "fastly.net", "notdeezer.com")
+        listOf(
+            "ws.audioscrobbler.com", "lastfm.freetls.fastly.net", "lastfm-img.freetls.fastly.net", "lastfm-img2.akamaized.net",
+            "www.last.fm", "api.deezer.com", "cdnt-preview.dzcdn.net", "e-cdns-images.dzcdn.net", "cdn-images.dzcdn.net",
+        ).forEach { assertTrue(it, HostAllowlist.isAllowed(it)) }
+        listOf(
+            "evil.com", "last.fm.evil.com", "deezer.com.attacker.net", "fastly.net", "notdeezer.com",
+            "evil.freetls.fastly.net", "lastfm-img.freetls.fastly.net.evil.com", "x.lastfm.freetls.fastly.net.evil.com", "evil.akamaized.net",
+        )
             .forEach { assertFalse(it, HostAllowlist.isAllowed(it)) }
     }
 

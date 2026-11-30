@@ -99,7 +99,7 @@ fun NowPlayingCard(np: NowPlaying?, ui: NowPlayingUi, actions: NowPlayingActions
                         .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Artwork(cover, item.album ?: item.track, Modifier.size(56.dp))
+                    Artwork(cover, item.album ?: item.track, Modifier.size(56.dp), lookup = com.scrobblestats.app.data.ArtKey.forScrobble(item.artist, item.album, item.track))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(

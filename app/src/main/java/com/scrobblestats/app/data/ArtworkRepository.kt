@@ -28,8 +28,8 @@ class ArtworkRepository(
     fun cached(key: ArtKey): String? = synchronized(memory) { memory[key.id] }?.ifEmpty { null }
 
     suspend fun resolve(key: ArtKey): String? {
+        if (!enabled()) return null // checked first: nothing from Deezer once the setting is off
         synchronized(memory) { memory[key.id] }?.let { return it.ifEmpty { null } }
-        if (!enabled()) return null
         val lock = locks.getOrPut(key.id) { Mutex() }
         return lock.withLock {
             synchronized(memory) { memory[key.id] }?.let { return@withLock it.ifEmpty { null } }

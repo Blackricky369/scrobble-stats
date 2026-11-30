@@ -3,6 +3,7 @@ package com.scrobblestats.app
 import com.scrobblestats.app.data.remote.LastFmClient
 import com.scrobblestats.app.data.remote.LastFmException
 import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -48,6 +49,29 @@ class LastFmClientLiveTest {
         println("tags of ${artists.items.first().name}: ${tags.take(6)}")
         assertTrue(tags.isNotEmpty())
         assertTrue(client.artistTopTags(key, "zzzz-no-such-artist-qqq-123456").isEmpty())
+    }
+
+    /**
+     * Last.fm moved its images to a new CDN host once (lastfm-img.freetls.fastly.net) and the app
+     * blocked all covers. Every image host the API hands out must pass the app's allowlist – and load.
+     */
+    @Test fun imageHostsAreAllowed() = runBlocking {
+        val urls = buildList {
+            addAll(client.recentTracks(key, user, limit = 50).tracks.mapNotNull { it.imageUrl })
+            addAll(client.topAlbums(key, user, "overall", 20).items.mapNotNull { it.imageUrl })
+            client.userInfo(key, "rj").imageUrl?.let { add(it) } // profile picture
+        }
+        println("image hosts: ${urls.map { it.toHttpUrl().host }.toSet()}")
+        assertTrue("no image URLs at all", urls.isNotEmpty())
+        urls.forEach { u ->
+            val host = u.toHttpUrl().host
+            assertTrue("blocked image host $host ($u)", HostAllowlist.isAllowed(host))
+        }
+        val http = OkHttpClient.Builder().addInterceptor(HostAllowlist()).build()
+        http.newCall(okhttp3.Request.Builder().url(urls.first()).build()).execute().use { res ->
+            assertEquals(200, res.code)
+            assertTrue(res.header("Content-Type").orEmpty().startsWith("image/"))
+        }
     }
 
     @Test fun unknownUserGivesError() = runBlocking {

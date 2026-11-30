@@ -164,8 +164,10 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     vm.openUrl.collect { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } }
                 }
+                val deezerImages by vm.deezerImages.collectAsStateWithLifecycle()
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.scrobblestats.app.ui.components.LocalArtwork provides (application as ScrobbleStatsApp).container.artwork,
+                    com.scrobblestats.app.ui.components.LocalArtworkEnabled provides deezerImages,
                 ) { Root(vm) }
             }
         }
@@ -214,7 +216,11 @@ private fun Root(vm: MainViewModel) {
         }
         AuthState.LoggedOut -> {
             val setup by vm.setup.collectAsStateWithLifecycle()
-            SetupScreen(setup, vm::login, onReopenBrowser = vm::reopenSetupBrowser, onConfirmed = { vm.completeWebAuth() }, onCancelWeb = vm::cancelSetupWeb)
+            val language by vm.language.collectAsStateWithLifecycle()
+            SetupScreen(
+                setup, vm::login, onReopenBrowser = vm::reopenSetupBrowser, onConfirmed = { vm.completeWebAuth() }, onCancelWeb = vm::cancelSetupWeb,
+                language = language, onLanguage = vm::setLanguage,
+            )
         }
         is AuthState.LoggedIn -> {
             NotificationPermissionOnce()
