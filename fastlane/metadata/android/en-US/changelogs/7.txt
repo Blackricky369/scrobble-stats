@@ -1,3 +1,4 @@
 • Pictures are back: Last.fm now serves covers and profile pictures from a new address that the app blocked
 • If a cover can't be loaded, the app fetches it from Deezer automatically
 • Language choice (Deutsch/English) right on the sign-in screen
+• After updating, set battery usage back to "Unrestricted" if needed

@@ -1,3 +1,4 @@
 • Bilder werden wieder angezeigt: Last.fm liefert Cover und Profilbilder von einer neuen Adresse, die die App bisher blockiert hat
 • Lädt ein Cover nicht, holt die App es automatisch von Deezer
 • Sprachauswahl (Deutsch/English) direkt auf dem Anmeldebildschirm
+• Nach dem Update ggf. Akku-Einstellung wieder auf „Nicht eingeschränkt“ stellen
