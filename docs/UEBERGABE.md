@@ -1,4 +1,4 @@
-# Übergabe – Stand 29.11.2026 (Version 1.4.0 veröffentlicht)
+# Übergabe – Stand 30.11.2026 (1.4.0 veröffentlicht, 1.4.1 in Arbeit)
 
 Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Datei.
 
@@ -23,6 +23,14 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
    Commit-ID merken, Nutzer merged in `main` **ohne Squash/Rebase** (APK enthält die Commit-ID),
    GitHub-Release `v1.4.0` mit `ScrobbleStats-1.4.0.apk`, ggf. Zapstore.
 3. Nutzer arbeitet nur am Handy, schreibt Deutsch, schickt Screenshots.
+
+## 1.4.1 (in Arbeit)
+
+| Problem | Ursache → Lösung | Wo |
+|---|---|---|
+| Fast keine Bilder (Cover, Profilbilder) | Last.fm liefert Bilder seit Ende Nov. 2026 von **`lastfm-img.freetls.fastly.net`**, die `HostAllowlist` kannte nur `lastfm.freetls.fastly.net` → Muster `lastfm*.freetls.fastly.net` / `lastfm*.akamaized.net`, gesperrte Hosts landen im Protokoll („blocked host“), Live-Test `imageHostsAreAllowed` schlägt bei einem neuen CDN sofort an | `AppContainer.kt`, `LastFmClientLiveTest` |
+| Bild lädt nicht (beliebiger Grund) | `Artwork` fällt bei Ladefehler automatisch auf die Deezer-Suche zurück (vorher nur ohne URL) | `ui/components/Common.kt` |
+| Anleitung beim ersten Start nur auf Deutsch | Sprachauswahl (System/Deutsch/English) oben auf dem Anmeldebildschirm | `SetupScreen` |
 
 ## Release-Hinweise aus 1.4.0
 

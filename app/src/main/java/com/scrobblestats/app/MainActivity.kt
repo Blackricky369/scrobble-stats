@@ -214,7 +214,11 @@ private fun Root(vm: MainViewModel) {
         }
         AuthState.LoggedOut -> {
             val setup by vm.setup.collectAsStateWithLifecycle()
-            SetupScreen(setup, vm::login, onReopenBrowser = vm::reopenSetupBrowser, onConfirmed = { vm.completeWebAuth() }, onCancelWeb = vm::cancelSetupWeb)
+            val language by vm.language.collectAsStateWithLifecycle()
+            SetupScreen(
+                setup, vm::login, onReopenBrowser = vm::reopenSetupBrowser, onConfirmed = { vm.completeWebAuth() }, onCancelWeb = vm::cancelSetupWeb,
+                language = language, onLanguage = vm::setLanguage,
+            )
         }
         is AuthState.LoggedIn -> {
             NotificationPermissionOnce()

@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -176,17 +177,19 @@ fun PeriodChips(
 val LocalArtwork = androidx.compose.runtime.staticCompositionLocalOf<com.scrobblestats.app.data.ArtworkRepository?> { null }
 
 /**
- * Cover or artist picture. Without [url], [lookup] (if given) finds one on Deezer; until then –
- * and when there is none – the first letter is shown.
+ * Cover or artist picture. Without [url] – or when [url] cannot be loaded (CDN changed, host
+ * blocked, 404 …) – [lookup] (if given) finds one on Deezer; until then, and when there is none,
+ * the first letter is shown.
  */
 @Composable
 fun Artwork(url: String?, fallbackText: String, modifier: Modifier = Modifier, circle: Boolean = false, lookup: com.scrobblestats.app.data.ArtKey? = null) {
     val repo = LocalArtwork.current
-    if (url.isNullOrBlank() && lookup != null && repo != null) {
+    var failed by androidx.compose.runtime.remember(url) { androidx.compose.runtime.mutableStateOf(false) }
+    if (lookup != null && repo != null && (url.isNullOrBlank() || failed)) {
         val found by androidx.compose.runtime.produceState(repo.cached(lookup), lookup.id) { value = repo.resolve(lookup) }
         ArtworkImage(found, fallbackText, modifier, circle)
     } else {
-        ArtworkImage(url, fallbackText, modifier, circle)
+        ArtworkImage(url, fallbackText, modifier, circle, onError = if (lookup != null && repo != null) { { failed = true } } else null)
     }
 }
 
@@ -198,7 +201,7 @@ fun RankedItem.artKey(): com.scrobblestats.app.data.ArtKey? = when (kind) {
 }
 
 @Composable
-private fun ArtworkImage(url: String?, fallbackText: String, modifier: Modifier, circle: Boolean) {
+private fun ArtworkImage(url: String?, fallbackText: String, modifier: Modifier, circle: Boolean, onError: (() -> Unit)? = null) {
     val shape = if (circle) CircleShape else RoundedCornerShape(10.dp)
     val accent = LocalAccent.current
     val fallback: @Composable () -> Unit = {
@@ -220,6 +223,7 @@ private fun ArtworkImage(url: String?, fallbackText: String, modifier: Modifier,
             modifier = Modifier.fillMaxSize(),
             loading = { Box(Modifier.fillMaxSize().background(Amoled.CardRaised)) },
             error = { fallback() },
+            onError = onError?.let { cb -> { _ -> cb() } },
         )
     }
 }

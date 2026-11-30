@@ -97,6 +97,8 @@ fun SetupScreen(
     onReopenBrowser: () -> Unit = {},
     onConfirmed: () -> Unit = {},
     onCancelWeb: () -> Unit = {},
+    language: AppLanguage = AppLanguage.SYSTEM,
+    onLanguage: (AppLanguage) -> Unit = {},
 ) {
     val color = LocalAccent.current
     var user by rememberSaveable { mutableStateOf("") }
@@ -118,7 +120,17 @@ fun SetupScreen(
                 Text(stringResource(R.string.setup_tagline), color = Amoled.TextSecondary)
             }
         }
-        Spacer(Modifier.height(6.dp))
+        // first thing a new user sees: the guide below is long, so the language must be switchable here
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_language), null, tint = Amoled.TextSecondary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Sprache / Language", color = Amoled.TextSecondary, style = MaterialTheme.typography.labelLarge)
+        }
+        ChoiceRow(
+            listOf(AppLanguage.SYSTEM to stringResource(R.string.language_system), AppLanguage.GERMAN to "Deutsch", AppLanguage.ENGLISH to "English"),
+            language, onLanguage,
+        )
+        Spacer(Modifier.height(2.dp))
         ApiKeyGuide()
         AppCard {
             SectionTitle(stringResource(R.string.setup_connect), stringResource(R.string.setup_connect_sub))
