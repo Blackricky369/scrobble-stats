@@ -44,6 +44,7 @@ tags: [music, lastfm, statistics, scrobbler, privacy]
 icon: ./assets/zapstore/icon.png
 images:
   # Zapstore shows images in reverse order – listed last appears first
+  - ./assets/zapstore/10.png
   - ./assets/zapstore/9.png
   - ./assets/zapstore/8.png
   - ./assets/zapstore/7.png

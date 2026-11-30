@@ -57,6 +57,14 @@ class FeatureLogicTest {
         assertTrue(contrastRatio(LightPalette.textPrimary, LightPalette.background) >= 7)
     }
 
+    @Test fun lastFmImageFallback() {
+        assertEquals("lastfm.freetls.fastly.net", LastFmImageFallback.alternateHost("lastfm-img.freetls.fastly.net"))
+        assertEquals("lastfm-img.freetls.fastly.net", LastFmImageFallback.alternateHost("LASTFM.freetls.fastly.net"))
+        assertNull(LastFmImageFallback.alternateHost("cdn-images.dzcdn.net"))
+        // the retried host must pass the allowlist too
+        assertTrue(HostAllowlist.isAllowed(LastFmImageFallback.alternateHost("lastfm-img.freetls.fastly.net")!!))
+    }
+
     @Test fun hostAllowlist() {
         listOf(
             "ws.audioscrobbler.com", "lastfm.freetls.fastly.net", "lastfm-img.freetls.fastly.net", "lastfm-img2.akamaized.net",

@@ -79,8 +79,12 @@ apiKey=<eigener API-Key>
 bigUser=<optional: großes öffentliches Konto für den Sync-Großtest, z. B. RuyAmaro>
 ```
 
-Screenshots landen in `app/build/screenshots/`, Store-Bilder in `app/build/showcase/`
-(→ nach `assets/zapstore/` und `fastlane/metadata/android/en-US/images/phoneScreenshots/` kopieren).
+Screenshots landen in `app/build/screenshots/`, Store-Bilder (10 Stück, Englisch + Deutsch) in
+`app/build/showcase/en-US/` und `app/build/showcase/de-DE/` – nur diese erzeugen:
+`./gradlew testDebugUnitTest --tests 'com.scrobblestats.app.ScreenshotTest.store*'`.
+Kopieren: `en-US` → `fastlane/metadata/android/en-US/images/phoneScreenshots/` und `assets/zapstore/`,
+`de-DE` → `fastlane/metadata/android/de-DE/images/phoneScreenshots/`. Künstlerbilder holt der Test vorab
+von Deezer; Cover, die er nicht laden kann, meldet er im Testprotokoll („cover not decoded“).
 
 ## Release-Ablauf
 
@@ -112,6 +116,30 @@ Screenshots landen in `app/build/screenshots/`, Store-Bilder in `app/build/showc
   ```
   (`release_source` auf die APK zeigen lassen; Zapstore zeigt `images` in umgekehrter Reihenfolge.)
 - Nach dem Veröffentlichen die Verbindung in Amber löschen.
+
+## Eigene F-Droid-Quelle
+
+- Repository: https://github.com/Blackricky369/scrobble-stats-fdroid (GitHub Pages, Branch `main`, Ordner `/`)
+- Adresse: `https://blackricky369.github.io/scrobble-stats-fdroid/repo`
+- Fingerabdruck: `4E1AFD48F96DB5967B27342F776352A1D9CC1BBDCC3C1CEA45678EA7EC271955`
+- Signaturschlüssel der Quelle (≠ App-Schlüssel): `keystore.p12` + `config.yml` (mit Passwörtern) – liegen
+  **nur** im Archiv unter `PRIVAT-GEHEIM/fdroid-repo/`, nie im Repository.
+- Werkzeug: `pip install fdroidserver` (getestet 2.4.6), `ANDROID_HOME` setzen.
+- Bei jedem Release (nach dem GitHub-Release):
+  ```bash
+  # Arbeitsordner = Klon von scrobble-stats-fdroid + config.yml + keystore.p12 aus PRIVAT-GEHEIM/fdroid-repo
+  cp ScrobbleStats-X.Y.Z.apk repo/                       # höchstens ~3 Versionen behalten
+  rm -rf metadata/com.scrobblestats.app repo/com.scrobblestats.app
+  mkdir -p metadata/com.scrobblestats.app
+  cp -r <app>/fastlane/metadata/android/{en-US,de-DE} metadata/com.scrobblestats.app/
+  fdroid update && fdroid lint                           # lint muss leer bleiben
+  git add -A && git commit && git push                   # config.yml/keystore.p12 sind in .gitignore
+  ```
+- Format der Texte in `config/*.yml`: einfache englische Zeichenketten, Übersetzungen in `config/de-DE/*.yml`
+  (verschachtelte Sprachen brachen F-Droid/Neo Store beim Hinzufügen ab).
+- `fdroidserver` 2.4 lehnt Taproot-Bitcoin-Adressen (`bc1p…`) ab → statt `Bitcoin:` den `Donate:`-Link nutzen
+  (gilt auch für das Rezept im offiziellen F-Droid).
+- Neo Store: Quelle über den „Android Deep Link“ (`fdroidrepos://…`) auf fdroid.link hinzufügen.
 
 ## F-Droid
 

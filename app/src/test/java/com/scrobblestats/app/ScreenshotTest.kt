@@ -82,6 +82,8 @@ class ScreenshotTest {
         private var recentItems: List<com.scrobblestats.app.data.local.ScrobbleEntity> = emptyList()
         private var onThisDay: List<com.scrobblestats.app.domain.OnThisDay> = emptyList()
         private var searchResult: com.scrobblestats.app.ui.screens.SearchResults? = null
+        /** Artist pictures / missing covers, resolved once on Deezer (memory cache → no network while rendering). */
+        private var art: com.scrobblestats.app.data.ArtworkRepository? = null
     }
 
     private val creds get() = TestCreds.require()
@@ -123,21 +125,45 @@ class ScreenshotTest {
         searchResult = com.scrobblestats.app.ui.screens.SearchResults(q, sa, sb, st)
         val r = repo.yearReview(LocalDate.now().year)
         review = r.copy(topArtists = r.topArtists.take(5), topGenres = cloud!!.words.take(5).map { it.label })
+        // Artist pictures and covers Last.fm lacks come from Deezer – resolve them now, like the app does lazily.
+        val artRepo = com.scrobblestats.app.data.ArtworkRepository(db.infoCacheDao(), com.scrobblestats.app.data.remote.DeezerClient(OkHttpClient()), enabled = { true })
+        val keys = buildList {
+            snapshots.values.forEach { snap -> snap.topArtists.take(25).forEach { add(com.scrobblestats.app.data.ArtKey.Artist(it.name)) } }
+            add(com.scrobblestats.app.data.ArtKey.Artist(detail!!.name))
+            review!!.topArtists.forEach { add(com.scrobblestats.app.data.ArtKey.Artist(it.name)) }
+            recentItems.filter { it.imageUrl.isNullOrBlank() }.forEach { add(com.scrobblestats.app.data.ArtKey.forScrobble(it.artist, it.album, it.track)) }
+            add(com.scrobblestats.app.data.ArtKey.forScrobble(np.artist, np.album, np.track))
+        }.distinctBy { it.id }
+        val artUrls = keys.mapNotNull { artRepo.resolve(it) }
+        art = artRepo
+        println("artwork: ${artUrls.size} of ${keys.size} resolved on Deezer")
         // Download cover art up front: Coil can't fetch over the network inside the frozen test clock.
-        val http = OkHttpClient()
-        (snapshots.values.flatMap { it.topAlbums.take(15) } + detail!!.topAlbums.take(12))
-            .mapNotNull { it.imageUrl }.distinct().forEach { url ->
+        val http = OkHttpClient.Builder().addInterceptor(LastFmImageFallback()).build()
+        (snapshots.values.flatMap { it.topAlbums.take(18) + it.topTracks.take(12) } + detail!!.topAlbums.take(12) + review!!.topTracks.take(5) + review!!.topAlbums.take(5))
+            .mapNotNull { it.imageUrl }.plus(recentItems.take(40).mapNotNull { it.imageUrl }).plus(artUrls).distinct().forEach { url ->
                 runCatching {
                     http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { res ->
-                        android.graphics.BitmapFactory.decodeStream(res.body.byteStream())?.let { covers[url] = it }
+                        val bytes = res.body.bytes()
+                        // Robolectric's native decoder can't read progressive JPEGs (real Android can) – fall back to ImageIO
+                        val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: decodeWithImageIo(bytes)
+                        if (bmp != null) covers[url] = bmp else println("cover not decoded (${res.code}, ${bytes.size} B): $url")
                     }
                 }
             }
     }
 
+    private fun decodeWithImageIo(bytes: ByteArray): android.graphics.Bitmap? = runCatching {
+        val img = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(bytes)) ?: return null
+        val px = img.getRGB(0, 0, img.width, img.height, null, 0, img.width)
+        android.graphics.Bitmap.createBitmap(px, img.width, img.height, android.graphics.Bitmap.Config.ARGB_8888)
+    }.onFailure { println("ImageIO failed: $it") }.getOrNull()
+
     private fun installCoverLoader() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val loader = coil3.ImageLoader.Builder(ctx).build()
+        // big enough for every preloaded cover and artist picture – a small LRU dropped random ones
+        val loader = coil3.ImageLoader.Builder(ctx)
+            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(1024L * 1024 * 1024).build() }
+            .build()
         covers.forEach { (url, bmp) -> loader.memoryCache?.set(coil3.memory.MemoryCache.Key(url), coil3.memory.MemoryCache.Value(bmp.asImage())) }
         coil3.SingletonImageLoader.setUnsafe(loader)
     }
@@ -148,7 +174,9 @@ class ScreenshotTest {
         Amoled.use(light)
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            ScrobbleTheme(accent, light) { Box(Modifier.fillMaxSize().background(Amoled.Background)) { content() } }
+            androidx.compose.runtime.CompositionLocalProvider(com.scrobblestats.app.ui.components.LocalArtwork provides art) {
+                ScrobbleTheme(accent, light) { Box(Modifier.fillMaxSize().background(Amoled.Background)) { content() } }
+            }
         }
         compose.mainClock.advanceTimeBy(3_000)
         val file = java.io.File("build/screenshots/$name.png").canonicalFile.also { it.parentFile?.mkdirs() }
@@ -156,8 +184,9 @@ class ScreenshotTest {
     }
 
     /** Store image: caption on top, the real app screen below in a rounded "phone" frame. */
-    private fun showcase(name: String, title: String, subtitle: String, accent: AccentScheme = AccentScheme.NEON_BLUE, content: @Composable () -> Unit) {
-        shot("../showcase/$name", Locale.US, accent) {
+    private fun showcase(name: String, title: String, subtitle: String, accent: AccentScheme = AccentScheme.NEON_BLUE, locale: Locale = Locale.US, content: @Composable () -> Unit) {
+        val dir = if (locale.language == "de") "de-DE" else "en-US"
+        shot("../showcase/$dir/$name", locale, accent) {
             val color = androidx.compose.ui.graphics.Color(accent.argb)
             Column(
                 Modifier.fillMaxSize()
@@ -253,77 +282,81 @@ class ScreenshotTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         v.captureRoboImage("build/screenshots/en_9_widget.png")
     }
-    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages() { ensureData()
-        val d30 = snapshots.getValue(Period.D30); val all = snapshots.getValue(Period.ALL)
-        showcase("1", "Your Last.fm stats,\nbeautifully", "Private, offline, no Google services") {
-            Column { PeriodChips(Period.D30, {}, onCustom = {}); OverviewScreen(creds.username, profile, np, Period.D30, null, d30, {}, {}) }
-        }
+    // ------------------------------------------------------------------ store images (EN + DE)
+
+    /** Caption (title, subtitle) per store image in English and German. */
+    private fun caption(n: Int, de: Boolean): Pair<String, String> = when (n) {
+        1 -> if (de) "Deine Last.fm-Statistiken,\nwunderschön" to "Nur Statistiken oder auch scrobbeln · privat, offline"
+             else "Your Last.fm stats,\nbeautifully" to "Statistics only or with scrobbling · private, offline"
+        2 -> if (de) "Scrobbeln & sehen,\nwas gerade läuft" to "„Läuft gerade“, ♥, Steuerung und Song-Infos"
+             else "Scrobble & see\nwhat's playing" to "Now playing, ♥, controls and song infos"
+        3 -> if (de) "Sieh, wer\ngerade aufsteigt" to "Ranglisten mit Künstlerbildern und Rangänderungen"
+             else "See what's\non the rise" to "Rankings with artist pictures and rank changes"
+        4 -> if (de) "Zuletzt gehört –\nmit Covern" to "Suche in der ganzen Historie · Heute vor X Jahren"
+             else "Recently played,\nwith covers" to "Search your whole history · on this day"
+        5 -> if (de) "Tauch ein in\njeden Künstler" to "Verlauf, erstes & letztes Hören, Top-Songs"
+             else "Dive into\nevery artist" to "History, first & last play, top tracks"
+        6 -> if (de) "All deine Alben,\nall deine Cover" to "Top-Alben mit Plays"
+             else "All your albums,\nall your covers" to "Top albums with play counts"
+        7 -> if (de) "Wie hörst du im\nVergleich zu allen?" to "Dein Genre-Profil vs. Durchschnitt"
+             else "How do you compare\nto everyone else?" to "Your genre profile vs. the average listener"
+        8 -> if (de) "Bleib dran –\ndeine Hör-Serien" to "Kalender, Abzeichen, Meilensteine"
+             else "Keep your\nstreak alive" to "Calendar, badges and milestones"
+        9 -> if (de) "Dein Jahr\nim Rückblick" to "Durchwischen und teilen"
+             else "Your year\nin review" to "Swipe through your year and share it"
+        else -> if (de) "In zwei Minuten\nstartklar" to "Schritt-für-Schritt-Anleitung, Deutsch & Englisch"
+             else "Ready in\ntwo minutes" to "Step-by-step setup guide, English & German"
     }
-    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages2() { ensureData()
-        val d30 = snapshots.getValue(Period.D30)
-        showcase("2", "Your top artists\nat a glance", "Bubble size = plays · tap for details") {
-            Column {
-                PeriodChips(Period.D30, {}, onCustom = {})
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    com.scrobblestats.app.ui.components.AppCard {
-                        com.scrobblestats.app.ui.components.SectionTitle("Top artists", "Bubble size = number of plays · 30 days")
-                        com.scrobblestats.app.ui.components.BubbleChart(d30.topArtists)
+
+    private fun store(n: Int, de: Boolean) {
+        ensureData()
+        val locale = if (de) Locale.GERMANY else Locale.US
+        val (title, sub) = caption(n, de)
+        val accent = when (n) { 2, 9 -> AccentScheme.LASTFM_RED; 7 -> AccentScheme.VIOLET; 8 -> AccentScheme.ORANGE; else -> AccentScheme.NEON_BLUE }
+        showcase("$n", title, sub, accent, locale) {
+            when (n) {
+                1 -> Column { PeriodChips(Period.D30, {}, onCustom = {}); OverviewScreen(creds.username, profile, np, Period.D30, null, snapshots[Period.D30], {}, {}, streaks = streaks) }
+                2 -> overviewWithCard(false)
+                3 -> RankingsScreen(snapshots[Period.D30]) {}
+                4 -> com.scrobblestats.app.ui.screens.RecentScreen(com.scrobblestats.app.ui.screens.RecentUi(recentItems, true, false, onThisDay = onThisDay), {}, {}, {}, {})
+                5 -> DetailScreen(DetailUi(DetailKey(ItemKind.ARTIST, detail!!.name, null), detail), if (de) "30 Tage" else "30 days", {}, {})
+                6 -> Column {
+                    PeriodChips(Period.ALL, {}, onCustom = {})
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        com.scrobblestats.app.ui.components.AppCard {
+                            com.scrobblestats.app.ui.components.SectionTitle(if (de) "Top-Alben" else "Top albums", if (de) "Cover-Raster · Gesamte Zeit" else "Cover grid · All time")
+                            com.scrobblestats.app.ui.components.AlbumGrid(snapshots.getValue(Period.ALL).topAlbums, max = 18)
+                        }
                     }
                 }
+                7 -> Column(Modifier.padding(horizontal = 6.dp)) { com.scrobblestats.app.ui.components.GenreCard(genreUi, if (de) "Gesamte Zeit" else "All time") {} }
+                8 -> com.scrobblestats.app.ui.screens.StreaksScreen(com.scrobblestats.app.ui.screens.StreaksUi(streakDetails, false), true, {}, {}, {})
+                9 -> ReviewScreen(ReviewUi(listOf(review!!.year), review!!.year, review), {}, {}, {})
+                else -> SetupScreen(SetupState(), { _, _, _, _, _ -> }, language = if (de) AppLanguage.GERMAN else AppLanguage.ENGLISH)
             }
         }
     }
-    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages3() { ensureData()
-        showcase("3", "Discover\nyour genres", "A tag cloud weighted by what you really play", AccentScheme.LASTFM_RED) {
-            Column { PeriodChips(Period.ALL, {}, onCustom = {}); AnalysisScreen(Period.ALL, null, snapshots[Period.ALL], TagUi(cloud = cloud), {}) }
-        }
-    }
-    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages4() { ensureData()
-        showcase("4", "See what's\non the rise", "Rankings with movements compared to the previous period") {
-            RankingsScreen(snapshots[Period.D7]) {}
-        }
-    }
-    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages5() { ensureData()
-        showcase("5", "Dive into\nevery artist", "History, first & last play, top tracks, Last.fm info") {
-            DetailScreen(DetailUi(DetailKey(ItemKind.ARTIST, detail!!.name, null), detail), "30 days", {}, {})
-        }
-    }
-    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages6() { ensureData()
-        showcase("6", "Your year\nin review", "Swipe through your year and share it", AccentScheme.LASTFM_RED) {
-            ReviewScreen(ReviewUi(listOf(review!!.year), review!!.year, review), {}, {}, {})
-        }
-    }
-    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages7() { ensureData()
-        showcase("7", "All your albums,\nall your covers", "Top albums with play counts") {
-            Column {
-                PeriodChips(Period.ALL, {}, onCustom = {})
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    com.scrobblestats.app.ui.components.AppCard {
-                        com.scrobblestats.app.ui.components.SectionTitle("Top albums", "Cover grid · All time")
-                        com.scrobblestats.app.ui.components.AlbumGrid(snapshots.getValue(Period.ALL).topAlbums, max = 18)
-                    }
-                }
-            }
-        }
-    }
-    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages8() { ensureData()
-        val stats = runBlocking {
-            val ctx = ApplicationProvider.getApplicationContext<Context>()
-            val db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
-            val repo = StatsRepository(db.scrobbleDao(), LastFmClient(OkHttpClient()), SettingsRepository(ctx))
-            repo.load(repo.rangeFor(Period.D30), creds, profile, useLocal = false)
-        }
-        showcase("8", "Peek at your\nfriends' stats", "Any public Last.fm profile – nothing is stored", AccentScheme.LASTFM_RED) {
-            FriendScreen(FriendUi(creds.username, compat, false, profile, Period.D30, mapOf(Period.D30 to stats), loading = false), {}, {})
-        }
-    }
-    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeImages9() { ensureData()
-        showcase("9", "How do you compare\nto everyone else?", "Your genre profile vs. the average listener", AccentScheme.VIOLET) {
-            Column(Modifier.padding(horizontal = 6.dp)) {
-                com.scrobblestats.app.ui.components.GenreCard(genreUi, "All time") {}
-            }
-        }
-    }
+
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeEn1() = store(1, false)
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeEn2() = store(2, false)
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeEn3() = store(3, false)
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeEn4() = store(4, false)
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeEn5() = store(5, false)
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeEn6() = store(6, false)
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeEn7() = store(7, false)
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeEn8() = store(8, false)
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeEn9() = store(9, false)
+    @Test @Config(qualifiers = "en-w400dp-h860dp-xhdpi") fun storeEn10() = store(10, false)
+    @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun storeDe1() = store(1, true)
+    @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun storeDe2() = store(2, true)
+    @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun storeDe3() = store(3, true)
+    @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun storeDe4() = store(4, true)
+    @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun storeDe5() = store(5, true)
+    @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun storeDe6() = store(6, true)
+    @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun storeDe7() = store(7, true)
+    @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun storeDe8() = store(8, true)
+    @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun storeDe9() = store(9, true)
+    @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun storeDe10() = store(10, true)
     @Test @Config(qualifiers = "+en") fun setupEn() {
         shot("en_7_setup", Locale.US) { SetupScreen(SetupState(), { _, _, _, _, _ -> }) }
     }
