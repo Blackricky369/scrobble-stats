@@ -52,6 +52,31 @@ class HostAllowlist(private val suffixes: List<String> = ALLOWED) : Interceptor 
     }
 }
 
+/**
+ * Last.fm is moving its images to a new CDN host: an image not yet there answers 404 on one host
+ * and loads fine on the other (same path, same bytes). Retry once on the other Last.fm host.
+ */
+class LastFmImageFallback : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
+        val request = chain.request()
+        val response = chain.proceed(request)
+        if (response.code != 404) return response
+        val other = alternateHost(request.url.host) ?: return response
+        response.close()
+        return chain.proceed(request.newBuilder().url(request.url.newBuilder().host(other).build()).build())
+    }
+
+    companion object {
+        const val NEW_HOST = "lastfm-img.freetls.fastly.net"
+        const val OLD_HOST = "lastfm.freetls.fastly.net"
+        fun alternateHost(host: String): String? = when (host.lowercase()) {
+            NEW_HOST -> OLD_HOST
+            OLD_HOST -> NEW_HOST
+            else -> null
+        }
+    }
+}
+
 /** Hand-rolled dependency container – no DI framework, no Google Play Services. */
 class AppContainer(context: Context) {
     val okHttp: OkHttpClient = OkHttpClient.Builder()
@@ -59,6 +84,7 @@ class AppContainer(context: Context) {
         .readTimeout(30, TimeUnit.SECONDS)
         .cache(Cache(File(context.cacheDir, "http"), 50L * 1024 * 1024))
         .addInterceptor(HostAllowlist())
+        .addInterceptor(LastFmImageFallback()) // after the allowlist: both hosts are allowed
         .addInterceptor { chain ->
             chain.proceed(chain.request().newBuilder().header("User-Agent", "ScrobbleStats/1.0 (Android)").build())
         }

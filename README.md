@@ -6,23 +6,25 @@
   <a href="https://zapstore.dev/apps/com.scrobblestats.app"><b>⚡ Im Zapstore verfügbar / Available on Zapstore</b></a>
   &nbsp;·&nbsp;
   <a href="../../releases/latest"><b>⬇ APK herunterladen / Download APK</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Blackricky369/scrobble-stats-fdroid"><b>F-Droid-Quelle / F-Droid repo</b></a>
 </p>
 *[English version below](#english)*
 
 <p align="center">
-  <img src="assets/zapstore/1.png" width="32%" alt="Overview with key figures" />
-  <img src="assets/zapstore/9.png" width="32%" alt="Genre profile radar chart compared with the average listener" />
-  <img src="assets/zapstore/2.png" width="32%" alt="Top artists bubble chart" />
+  <img src="assets/zapstore/1.png" width="32%" alt="Overview with key figures and now playing" />
+  <img src="assets/zapstore/2.png" width="32%" alt="Now playing with scrobbling, controls and song infos" />
+  <img src="assets/zapstore/3.png" width="32%" alt="Rankings with artist pictures and rank changes" />
 </p>
 <p align="center">
-  <img src="assets/zapstore/3.png" width="32%" alt="Genre tag cloud and listening rhythm" />
-  <img src="assets/zapstore/4.png" width="32%" alt="Rankings with rank changes" />
+  <img src="assets/zapstore/4.png" width="32%" alt="Recently played with covers and search" />
   <img src="assets/zapstore/5.png" width="32%" alt="Artist detail page" />
+  <img src="assets/zapstore/6.png" width="32%" alt="Top albums cover grid" />
 </p>
 <p align="center">
-  <img src="assets/zapstore/6.png" width="32%" alt="Year in review" />
-  <img src="assets/zapstore/7.png" width="32%" alt="Top albums cover grid" />
-  <img src="assets/zapstore/8.png" width="32%" alt="Friend profile with music compatibility" />
+  <img src="assets/zapstore/7.png" width="32%" alt="Genre profile radar chart compared with the average listener" />
+  <img src="assets/zapstore/8.png" width="32%" alt="Streaks page with calendar and badges" />
+  <img src="assets/zapstore/9.png" width="32%" alt="Year in review" />
 </p>
 <p align="center"><img src="docs/screenshots/widget.png" width="60%" alt="Home screen widget" /></p>
 
@@ -69,6 +71,7 @@
    - **[Zapstore](https://zapstore.dev/apps/com.scrobblestats.app)** – mit automatischen Updates
    - **APK** aus den [Releases](../../releases/latest) herunterladen
    - **[Obtainium](https://obtainium.imranr.dev/)** mit der Adresse dieses Repositorys – mit automatischen Updates
+   - **Eigene F-Droid-Quelle** für F-Droid, Neo Store, Droid-ify … – Link/QR-Code unter [scrobble-stats-fdroid](https://github.com/Blackricky369/scrobble-stats-fdroid), mit automatischen Updates
 2. Kostenlosen Last.fm-API-Zugang erstellen: <https://www.last.fm/api/account/create> (die App erklärt jeden Schritt)
 3. In der App Benutzername, API-Key und Shared secret eingeben und **Web-Login** (Bestätigung im Browser) oder **Mobile-Login** (Last.fm-Passwort) wählen – danach kann die App sofort scrobbeln
 
@@ -125,7 +128,7 @@ screen reader support · AMOLED black or **light theme** with 8 accent colours �
 (loudness, peak, bass share, lowest tone), each switchable and cached offline · **recently played** with **search** and **on this day** ·
 streaks page with calendar heatmap, badges and evening reminder · weekly report · settings backup · storage overview.
 
-**Install:** get it on [Zapstore](https://zapstore.dev/apps/com.scrobblestats.app), via Obtainium, or grab the APK from [Releases](../../releases/latest); then create a free API account at
+**Install:** get it on [Zapstore](https://zapstore.dev/apps/com.scrobblestats.app), from the [own F-Droid repository](https://github.com/Blackricky369/scrobble-stats-fdroid) (F-Droid, Neo Store, Droid-ify …), via Obtainium, or grab the APK from [Releases](../../releases/latest); then create a free API account at
 <https://www.last.fm/api/account/create> (the app guides you through it) and enter username, API key and shared secret – web or mobile login
 connects the session for scrobbling right away. For statistics only, username and API key are enough.
 The app is available in English and German.

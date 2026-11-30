@@ -35,6 +35,14 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
 
 Vom Nutzer mit Test-APK 2 abgenommen → reproduzierbarer Release 1.4.1 (versionCode 7), Tag `v1.4.1`.
 
+## Nach 1.4.1
+
+- **Eigene F-Droid-Quelle** eingerichtet (F-Droid, Neo Store, Droid-ify) – Ablauf siehe `docs/ENTWICKLUNG.md`.
+- **Neue Store-Bilder** (10 Stück, Englisch + Deutsch) für Fastlane, Zapstore, README und die F-Droid-Quelle.
+- Last.fm-Bild-CDN im Umbau: manche Bilder liefern auf einem Host noch 404 → `LastFmImageFallback`
+  (`AppContainer.kt`) fragt dann den anderen Last.fm-Host. Kommt mit dem nächsten App-Release.
+- Zapstore zeigt noch die alten Bilder – sie werden beim nächsten `zsp publish` mit übertragen.
+
 ## Release-Hinweise aus 1.4.0
 
 - Diese Sitzung darf **keine Tags pushen** (403) und keine Releases anlegen: Der Nutzer erstellt das Release auf
