@@ -1,8 +1,23 @@
-# Übergabe – Stand 02.12.2026 (Version 1.5.0 in Arbeit, noch NICHT veröffentlicht)
+# Übergabe – Stand 02.12.2026 (Version 1.5.0 veröffentlicht)
 
 Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Datei.
 
-## 1.5.0 (versionCode 8) – Stand
+## Release 1.5.0 (veröffentlicht am 02.12.2026)
+
+- Tag `v1.5.0` = Commit `da07f993dc22925759ef82470fe79b3d25636a5f` (per Merge-Commit in `main`, PR #6 → `e39156b`)
+- GitHub-Release mit `ScrobbleStats-1.5.0.apk`, SHA-256 `447da0feacfe5c318e8bdc2dc4b6803a2c3ceb681456a89dd5cfd048b74e9073`,
+  Zertifikat `96ede7fe…25e6`, reproduzierbar (`apksigcopier compare` ok)
+- F-Droid-Quelle: 1.4.0, 1.4.1, 1.5.0 (PR scrobble-stats-fdroid#1, live geprüft)
+- Zapstore: siehe unten „Zapstore 1.5.0“
+- Datenbank jetzt **Room v5**
+
+### Zapstore 1.5.0
+- Noch **offen**: Arbeitsordner mit lokaler APK, `release_source: ./ScrobbleStats-1.5.0.apk`, `metadata_sources: []`,
+  `release_notes: ./CHANGELOG.md` (englischer Changelog). `zsp check` war ok (published_version_code 7, Nachweis bis 2028).
+  Es fehlt der Bunker-Link aus Amber + ausdrückliche Erlaubnis des Nutzers, dann
+  `zsp publish --skip-preview --commit da07f993dc22925759ef82470fe79b3d25636a5f zapstore.yaml`.
+
+## 1.5.0 (versionCode 8) – Entwicklung
 
 - Arbeits-Branch `claude/wizardly-gauss-p0kuvo` (von `main` nach 1.4.1). **Veröffentlicht wird erst, wenn der Nutzer es ausdrücklich sagt.**
 - Nutzer wollte keine Zwischen-APKs, sondern eine komplette Test-APK mit allem.
@@ -47,14 +62,14 @@ Rückmeldung zur Test-APK mit diesem Fix: „scheint alles zu funktionieren“. 
 Hinweis für den Nutzer: Die Abend-Erinnerung meldet sich absichtlich **nur**, wenn heute noch nichts gehört wurde und eine Serie läuft.
 
 ### Nächste Schritte
-1. Nutzer testet die neue Test-APK (YouTube-Music-Cover in „Zuletzt“, Erinnerung/Wochenbericht testen, iTunes-Cover einschalten).
-2. **Erst wenn der Nutzer es ausdrücklich sagt:** Release nach `docs/ENTWICKLUNG.md` (frische Kopie, `--no-build-cache`,
-   zweite Kopie ohne Schlüssel, `apksigcopier compare`), PR nach `main` mit Merge-Commit, GitHub-Release `v1.5.0`
-   (`ScrobbleStats-1.5.0.apk`, Target = Release-Branch), Zapstore (`zsp`, Nutzer erlaubt es ausdrücklich), F-Droid-Quelle
-   (`scrobble-stats-fdroid`, Schlüssel aus `PRIVAT-GEHEIM/fdroid-repo`, `fdroid update` + `fdroid lint`).
-3. Changelog `fastlane/metadata/android/*/changelogs/8.txt` vor dem Release noch einmal mit dem Nutzer abstimmen (max. 500 Zeichen).
+1. Auf Rückmeldungen zu 1.5.0 warten. Einzelne fehlende Cover (sehr wenige Songs) ggf. mit Song-Namen + Screenshot untersuchen.
+2. F-Droid-Antrag frühestens Ende Februar 2027 (Rezept dann auf 1.5.0 aktualisieren).
 
 ### Bauumgebung (Erkenntnisse 1.5)
+- `fdroidserver` lässt sich mit dem System-Python nicht installieren (`install_layout`-Fehler bei `clint`/`args`) →
+  eigenes venv: `python3 -m venv /opt/fdroid-venv && /opt/fdroid-venv/bin/pip install fdroidserver==2.4.6 apksigcopier`.
+- GitHub-Releases anlegen ist für die Sitzung weiterhin gesperrt (403) → Nutzer legt das Release an (Text als Codeblock schicken,
+  Dateien kann er am Handy schlecht kopieren). F-Droid-Quelle per PR auf `main` des fdroid-Repos, Nutzer merged.
 - Maven Central drosselt stark (429). Hilfreich: `~/.gradle/gradle.properties` mit
   `systemProp.org.gradle.internal.repository.max.retries=25`, `systemProp.org.gradle.internal.repository.initial.backoff=6000`,
   `org.gradle.parallel=false` und Gradle in einer Schleife wiederholen.
