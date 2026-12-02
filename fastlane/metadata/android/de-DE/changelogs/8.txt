@@ -1,7 +1,8 @@
 • Neu: Zeiträume vergleichen, Hörsessions, Genre-Entwicklung, Scrobble-Diagnose
-• Jahresrückblick: Aufsteiger, Wiederentdecktes, Genres, Hörzeit aus Songlängen
+• Jahresrückblick: Aufsteiger, Wiederentdecktes, Genres, Hörzeit
 • Verlauf filtern, Teilen-Karten, „Dieser Monat“
-• Cover der Player-App (z. B. YouTube Music) auch in „Zuletzt“; optional iTunes/MusicBrainz
-• Sperrbildschirm-Steuerung, Widget-Knöpfe in jeder Größe
-• Erinnerung & Wochenbericht zuverlässig, Akku-Hinweis nach Updates
+• Player-Cover (z. B. YouTube Music) auch in „Zuletzt“, optional iTunes/MusicBrainz
+• Sperrbildschirm-Steuerung, Widget-Knöpfe überall
+• Erinnerung & Wochenbericht zuverlässig, Akku-Hinweis
+• Fix: eigene Scrobbles nicht mehr doppelt gezählt
 • Scrobbeln standardmäßig aus

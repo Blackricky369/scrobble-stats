@@ -116,7 +116,7 @@ app/src/main/java/com/scrobblestats/app/
 **Scrobble Stats** is a native Android app (Kotlin + Jetpack Compose) for your Last.fm statistics.
 It is completely serverless and free of Google Play Services: your full scrobble history is mirrored
 into a local Room database and synced directly with the official Last.fm API over HTTPS, so every
-chart works offline. Song infos come from the public Deezer API; every other host is blocked. Works on stock Android 13+ and GrapheneOS.
+chart works offline. Song infos come from the public Deezer API, optional covers from iTunes and MusicBrainz; every other host is blocked. Works on stock Android 13+ and GrapheneOS.
 
 **Features:** live "now playing" banner · key figures compared with the previous period ·
 bubble chart of top artists · listening timeline · artist share donut · personal **tag cloud** ·

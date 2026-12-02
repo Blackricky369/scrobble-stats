@@ -1,7 +1,8 @@
 • New: compare periods, listening sessions, genre development, scrobble diagnosis
-• Year in review: climbers, rediscoveries, genres, listening time from track lengths
+• Year in review: climbers, rediscoveries, genres, listening time
 • History filter, share cards, "This month"
-• Covers from your player app (e.g. YouTube Music) in Recent too; optional iTunes/MusicBrainz
+• Player covers (e.g. YouTube Music) in Recent too, optional iTunes/MusicBrainz
 • Lock screen controls, widget buttons in every size
-• Reliable reminder & weekly report, battery notice after updates
+• Reliable reminder & weekly report, battery notice
+• Fix: own scrobbles no longer counted twice
 • Scrobbling off by default
