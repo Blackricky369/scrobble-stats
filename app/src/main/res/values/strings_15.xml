@@ -105,7 +105,7 @@
     <string name="share_card_text">My music stats – made with Scrobble Stats</string>
     <string name="share_header_genres">Genre profile · %1$s</string>
     <string name="share_header_compat">Music compatibility</string>
-    <string name="share_in_range">%1$s in %2$s</string>
+    <string name="share_in_range">%1$s in the period “%2$s”</string>
     <string name="share_since">Listening since %1$s</string>
     <string name="share_my_genres">My genres</string>
     <string name="share_compare_artists">Artists: %1$s → %2$s</string>
@@ -117,7 +117,7 @@
     <string name="share_compat_artists">Artists: %1$s overlap</string>
     <string name="share_compat_shared">We both love</string>
     <string name="review_hours_measured">Listening time from known track lengths (%1$s of the plays).</string>
-    <string name="review_hours_estimated">Estimate: track lengths known for only %1$s of the plays, the rest counts with Ø %2$s.</string>
+    <string name="review_hours_estimated">Estimate: track lengths known for only %1$s of the plays, the rest counts with Ø %2$s min</string>
     <string name="review_new_vs_known">New vs. known artists</string>
     <string name="review_new_vs_known_value">%1$s of the plays new · %2$s known</string>
     <string name="review_varied_month">Most varied: %1$s (%2$s artists)</string>
@@ -164,6 +164,11 @@
     <string name="settings_history_from">History reaches back to</string>
     <string name="settings_history_progress">History loaded</string>
     <string name="settings_history_incomplete">Until the whole history is loaded, statistics of older periods come from Last.fm or are marked as incomplete. You get a notification when it is done.</string>
+    <string name="timeline_tap">Tap the chart for single values</string>
+    <plurals name="sessions_count">
+        <item quantity="one">%1$s session</item>
+        <item quantity="other">%1$s sessions</item>
+    </plurals>
     <plurals name="artists_count">
         <item quantity="one">%1$s artist</item>
         <item quantity="other">%1$s artists</item>

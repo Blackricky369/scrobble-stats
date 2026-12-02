@@ -182,7 +182,7 @@ private fun reviewPages(r: YearReview): List<Page> = buildList {
                 when {
                     lt == null -> stringResource(R.string.review_hours_note)
                     lt.reliable -> stringResource(R.string.review_hours_measured, lt.knownShare.pct0())
-                    else -> stringResource(R.string.review_hours_estimated, lt.knownShare.pct0(), durationText(lt.averageSec.toLong()))
+                    else -> stringResource(R.string.review_hours_estimated, lt.knownShare.pct0(), "%d:%02d".format(lt.averageSec / 60, lt.averageSec % 60))
                 },
                 color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall,
             )

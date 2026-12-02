@@ -96,9 +96,9 @@ object WidgetUpdater {
 
     /** (min width dp, min height dp, layout) – also checked by the screenshot test in every size. */
     val WIDGET_SIZES = listOf(
-        Triple(110f, 40f, R.layout.widget_scrobbles_narrow),
+        Triple(130f, 40f, R.layout.widget_scrobbles_narrow),
         Triple(270f, 40f, R.layout.widget_scrobbles),
-        Triple(110f, 96f, R.layout.widget_scrobbles_tall),
+        Triple(130f, 96f, R.layout.widget_scrobbles_tall),
     )
 
     /** Refresh every 15 minutes (Android's minimum for periodic work) while a widget exists. */

@@ -386,14 +386,17 @@ fun SessionsScreen(ui: SessionsUi, custom: Pair<Long, Long>?, visible: Set<Perio
                                 val hour = d.topStartHour
                                 SectionTitle(stringResource(R.string.sessions_start), hour?.let { stringResource(R.string.sessions_start_top, stringResource(R.string.hour_range).format(it, it)) })
                                 val hourFormat = stringResource(R.string.hour_range)
-                                RhythmBars(d.startHours, (0..23).map { "$it" }, tickEvery = 3, detailLabel = { hourFormat.format(it, it) })
+                                RhythmBars(d.startHours, (0..23).map { "$it" }, tickEvery = 3, detailLabel = { hourFormat.format(it, it) },
+                                    countText = { n -> pluralStringResource(R.plurals.sessions_count, n, n.fmt()) })
                             }
                             if (d.trend.size >= 2) AppCard {
                                 SectionTitle(stringResource(R.string.sessions_trend), stringResource(if (d.trendBucket == Bucket.WEEK) R.string.sessions_trend_week else R.string.sessions_trend_month))
-                                TimelineChart(d.trend.map { TimelinePoint(it.startUts, it.sessions) }, d.trendBucket)
+                                TimelineChart(d.trend.map { TimelinePoint(it.startUts, it.sessions) }, d.trendBucket,
+                                    valueText = { n -> pluralStringResource(R.plurals.sessions_count, n, n.fmt()) })
                                 Spacer(Modifier.height(8.dp))
                                 Text(stringResource(R.string.sessions_trend_avg), color = Amoled.TextSecondary, style = MaterialTheme.typography.labelLarge)
-                                TimelineChart(d.trend.map { TimelinePoint(it.startUts, (it.avgSec / 60).toInt()) }, d.trendBucket)
+                                TimelineChart(d.trend.map { TimelinePoint(it.startUts, (it.avgSec / 60).toInt()) }, d.trendBucket,
+                                    valueText = { n -> "≈ " + stringResource(R.string.duration_min, n) })
                             }
                         }
                     }
@@ -480,7 +483,7 @@ fun GenreEvolutionContent(d: com.scrobblestats.app.domain.GenreEvolution) {
     selected?.let { g ->
         AppCard {
             SectionTitle(stringResource(g.labelRes), stringResource(R.string.genre_evo_sub_genres))
-            TimelineChart(d.points.map { TimelinePoint(it.startUts, (it.share(g) * 100).toInt()) }, Bucket.MONTH)
+            TimelineChart(d.points.map { TimelinePoint(it.startUts, (it.share(g) * 100).toInt()) }, Bucket.MONTH, valueText = { n -> "$n %" })
             Text(stringResource(R.string.genre_evo_percent), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.height(8.dp))
             val subs = d.subGenres[g].orEmpty()
@@ -522,7 +525,7 @@ private fun TrendLine(arrow: String, genre: String, points: String, color: Color
 fun StackedShares(points: List<com.scrobblestats.app.domain.GenrePoint>, highlight: Genre?, modifier: Modifier = Modifier) {
     val used = points.filter { it.shares.isNotEmpty() }
     if (used.size < 2) { EmptyHint(stringResource(R.string.genre_evo_too_short)); return }
-    val months = stringArrayResource(R.array.months_short)
+    val monthFormat = dateFormatter("MMMyy")
     val outline = Amoled.Outline
     val description = stringResource(R.string.genre_evo_chart)
     Column(modifier) {
@@ -546,7 +549,7 @@ fun StackedShares(points: List<com.scrobblestats.app.domain.GenrePoint>, highlig
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             val z = ZoneId.systemDefault()
-            fun label(uts: Long) = Instant.ofEpochSecond(uts).atZone(z).let { months[it.monthValue - 1] + " " + (it.year % 100).toString().padStart(2, '0') }
+            fun label(uts: Long) = Instant.ofEpochSecond(uts).atZone(z).format(monthFormat)
             Text(label(used.first().startUts), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
             Text(label(used.last().startUts), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall)
         }

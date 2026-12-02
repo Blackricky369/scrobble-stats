@@ -8,11 +8,12 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadata
-import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import com.scrobblestats.app.ErrorLog
 import com.scrobblestats.app.MainActivity
 import com.scrobblestats.app.R
@@ -47,19 +48,19 @@ object SessionArt {
             if (scaled !== bitmap) scaled.recycle()
         }
         dir.listFiles()?.filter { it.name != name }?.forEach { it.delete() }
-        Uri.fromFile(file).toString()
+        file.toUri().toString()
     }.onFailure { ErrorLog.log("live", "session art not saved", it) }.getOrNull()
 
     /** Bitmap of a stored cover (for the lock screen notification). */
     fun load(uri: String?): Bitmap? = uri?.takeIf { it.startsWith("file:") }?.let {
-        runCatching { BitmapFactory.decodeFile(Uri.parse(it).path) }.getOrNull()
+        runCatching { BitmapFactory.decodeFile(it.toUri().path) }.getOrNull()
     }
 
     private fun scaleDown(b: Bitmap): Bitmap {
         val max = maxOf(b.width, b.height)
         if (max <= MAX_PX) return b
         val f = MAX_PX.toFloat() / max
-        return Bitmap.createScaledBitmap(b, (b.width * f).toInt().coerceAtLeast(1), (b.height * f).toInt().coerceAtLeast(1), true)
+        return b.scale((b.width * f).toInt().coerceAtLeast(1), (b.height * f).toInt().coerceAtLeast(1), true)
     }
 }
 
@@ -154,7 +155,7 @@ object BatteryCheck {
     /** Opens the system dialog "allow background use" – or, if a phone does not offer it, the list. */
     @android.annotation.SuppressLint("BatteryLife")
     fun open(context: Context) {
-        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName))
+        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, ("package:" + context.packageName).toUri())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(direct) }.onFailure {
             runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -176,7 +177,7 @@ object BatteryCheck {
             NotificationChannel(CHANNEL, context.getString(R.string.battery_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
         )
         val fix = PendingIntent.getActivity(
-            context, 7, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName)),
+            context, 7, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, ("package:" + context.packageName).toUri()),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val open = PendingIntent.getActivity(

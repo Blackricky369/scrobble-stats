@@ -337,8 +337,9 @@ private fun LoggedIn(vm: MainViewModel, username: String) {
                 }
                 Sub.GENRE_EVO -> {
                     val ui by vm.genreEvo.collectAsStateWithLifecycle()
+                    val evoLabel = stringResource(ui.period.labelRes)
                     com.scrobblestats.app.ui.screens.GenreEvolutionScreen(ui, onBack = { sub = null }, onPeriod = vm::setGenreEvoPeriod, onShare = {
-                        ui.data?.let { d -> share = com.scrobblestats.app.ui.screens.ShareContent.Genres(d.overall, context.getString(ui.period.labelRes)) }
+                        ui.data?.let { d -> share = com.scrobblestats.app.ui.screens.ShareContent.Genres(d.overall, evoLabel) }
                     })
                 }
                 Sub.DIAGNOSIS -> {

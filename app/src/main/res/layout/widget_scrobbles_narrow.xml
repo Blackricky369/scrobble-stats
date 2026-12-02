@@ -8,9 +8,9 @@
     android:baselineAligned="false"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
+    android:paddingStart="10dp"
     android:paddingTop="4dp"
-    android:paddingEnd="4dp"
+    android:paddingEnd="2dp"
     android:paddingBottom="4dp">
 
     <LinearLayout
@@ -29,7 +29,7 @@
             android:text="@string/now_playing_label"
             android:textAllCaps="true"
             android:textColor="#00A8FF"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
@@ -64,26 +64,26 @@
 
         <ImageView
             android:id="@+id/widget_prev"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:contentDescription="@string/ctl_previous"
-            android:padding="7dp"
+            android:padding="6dp"
             android:src="@drawable/ic_skip_previous" />
 
         <ImageView
             android:id="@+id/widget_play"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:contentDescription="@string/ctl_play_pause"
-            android:padding="7dp"
+            android:padding="6dp"
             android:src="@drawable/ic_play" />
 
         <ImageView
             android:id="@+id/widget_next"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:contentDescription="@string/ctl_next"
-            android:padding="7dp"
+            android:padding="6dp"
             android:src="@drawable/ic_skip_next" />
     </LinearLayout>
 

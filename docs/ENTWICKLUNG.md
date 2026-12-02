@@ -7,8 +7,10 @@ Geheimnisse (Signaturschlüssel, Last.fm-Testzugang) liegen **nicht** im Reposit
 
 - Native Android-App, Kotlin + Jetpack Compose (Material 3), minSdk 33, targetSdk 37, compileSdk 37.2
 - AGP 9.5.3, Gradle 9.9.3, Kotlin 2.4.21, Room, DataStore, WorkManager, Retrofit 3/OkHttp 5, Coil 3
-- Keine Google Play Services, kein eigener Server. Daten: lokale Room-Datenbank, Quellen: Last.fm API, Deezer API (Song-Infos)
-- Netzwerk nur zu Last.fm und Deezer: `HostAllowlist` (AppContainer) blockiert jede andere Adresse – neue Hosts dort eintragen
+- Keine Google Play Services, kein eigener Server. Daten: lokale Room-Datenbank, Quellen: Last.fm API, Deezer API (Song-Infos),
+  optional (standardmäßig aus) iTunes-Suche und MusicBrainz/Cover Art Archive (Cover)
+- Netzwerk nur zu Last.fm, Deezer und – wenn eingeschaltet – iTunes (`itunes.apple.com`, `mzstatic.com`) und MusicBrainz
+  (`musicbrainz.org`, `coverartarchive.org`, `archive.org`): `HostAllowlist` (AppContainer) blockiert jede andere Adresse – neue Hosts dort eintragen
 - Sprachen: Englisch (`res/values`) und Deutsch (`res/values-de`) – neue Texte immer in **beiden** Dateien anlegen
 
 ```
@@ -16,7 +18,9 @@ app/src/main/java/com/scrobblestats/app/
   MainActivity.kt / MainViewModel.kt   Navigation, Zustand, Overlays (Detail, Rückblick, Freunde)
   data/remote/LastFmClient.kt          Alle Last.fm-Aufrufe inkl. track.scrobble/love/updateNowPlaying, globales Rate-Limit
   data/remote/DeezerClient.kt          Deezer: Suche, Track/Album/Künstler, Hörprobe (eigenes Rate-Limit)
-  data/local/Database.kt               Room v3: Scrobbles, Tag-Cache, Scrobble-Warteschlange, Info-Cache; Migrationen 1→2→3
+  data/local/Database.kt               Room v4: Scrobbles, Tag-Cache, Warteschlange, Info-Cache, Songlängen, Scrobble-Protokoll; Migrationen 1→2→3→4
+  data/InsightsRepository.kt           1.5: Zeitraumvergleich, Hörsessions, Genre-Entwicklung, Hörzeit, Jahresrückblick-Extras, Datenabdeckung
+  data/remote/CoverClients.kt          1.5: iTunes- und MusicBrainz/Cover-Art-Archive-Cover (optional)
   data/SyncEngine.kt                   Sync: vorwärts + paralleler, fortsetzbarer Backfill (8 Zeitfenster)
   data/StatsRepository.kt              Statistiken, Detailseiten, Rückblick, Serien, Heute vor X Jahren, Wochenbericht, Suche
   data/TagRepository.kt                Schlagwortwolke, Genre-Profile, Durchschnitt aus Charts
@@ -25,7 +29,8 @@ app/src/main/java/com/scrobblestats/app/
   data/ReportWorkers.kt                Erinnerung am Abend, Wochenbericht (WorkManager)
   data/StorageManager.kt               Speicheranzeige, Aufräumen, „Cache leeren“ (Historie bleibt)
   scrobble/                            ScrobbleRules (Last.fm-Regel, Korrekturen), PlaybackTracker, Warteschlange, ScrobbleWorker
-  widget/                              Homescreen-Widget (kompakt/hoch, Steuerung), Live-Modus (Medien-Sitzungen, Scrobbeln)
+  widget/                              Homescreen-Widget (schmal/breit/hoch, Steuerung), Live-Modus (Medien-Sitzungen, Scrobbeln),
+                                       LiveExtras.kt: Player-Cover, Sperrbildschirm-Benachrichtigung, Akku-Prüfung nach Updates
   ErrorLog.kt                          Lokales Fehlerprotokoll (files/errors.log), keine Analytics
   ui/components, ui/screens            Compose-Oberfläche, eigene Canvas-Diagramme; Theme: dunkel/hell (Amoled-Palette)
 ```
@@ -41,6 +46,8 @@ Wichtige Last.fm-Eigenheiten:
 
 Datenbank-Änderungen: Version in `AppDatabase` erhöhen, `MIGRATION_x_y` schreiben, in `MIGRATIONS` eintragen und
 in `MigrationTest` mit dem exakten alten Schema testen. Es gibt **keinen** zerstörenden Fallback mehr (nur beim Downgrade).
+
+Neue Texte von 1.5 stehen in `res/values*/strings_15.xml` (Englisch + Deutsch).
 
 ## Bauen
 

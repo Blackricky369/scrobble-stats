@@ -94,7 +94,11 @@ private fun shortLabel(uts: Long, bucket: Bucket): String =
 // ==================================================================== line / area chart
 
 @Composable
-fun TimelineChart(points: List<TimelinePoint>, bucket: Bucket, modifier: Modifier = Modifier, emptyText: String? = null) {
+fun TimelineChart(
+    points: List<TimelinePoint>, bucket: Bucket, modifier: Modifier = Modifier, emptyText: String? = null,
+    /** How a single value reads (default "N scrobbles"); with it the average-per-bucket summary is not shown. */
+    valueText: (@Composable (Int) -> String)? = null,
+) {
     val accent = LocalAccent.current
     val measurer = rememberTextMeasurer()
     var selected by remember(points) { mutableStateOf<Int?>(null) }
@@ -109,11 +113,15 @@ fun TimelineChart(points: List<TimelinePoint>, bucket: Bucket, modifier: Modifie
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (sel != null) labelFor(sel.startUts, bucket) else stringResource(R.string.timeline_avg, (sum.toDouble() / points.size).fmt1(), stringResource(bucket.labelRes)),
+                    if (sel != null) labelFor(sel.startUts, bucket)
+                    else if (valueText != null) stringResource(R.string.timeline_tap)
+                    else stringResource(R.string.timeline_avg, (sum.toDouble() / points.size).fmt1(), stringResource(bucket.labelRes)),
                     color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
-                    if (sel != null) pluralStringResource(R.plurals.scrobbles_count, sel.count, sel.count.fmt()) else stringResource(R.string.timeline_active, active.fmt(), points.size.fmt()),
+                    if (sel != null) (valueText?.invoke(sel.count) ?: pluralStringResource(R.plurals.scrobbles_count, sel.count, sel.count.fmt()))
+                    else if (valueText != null) stringResource(R.string.peak, labelFor(points.maxBy { it.count }.startUts, bucket)) + " · " + valueText(points.maxOf { it.count })
+                    else stringResource(R.string.timeline_active, active.fmt(), points.size.fmt()),
                     color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -287,7 +295,11 @@ fun DonutChart(slices: List<Slice>, modifier: Modifier = Modifier) {
 // ==================================================================== bar chart
 
 @Composable
-fun RhythmBars(values: IntArray, labels: List<String>, tickEvery: Int, detailLabel: (Int) -> String, modifier: Modifier = Modifier) {
+fun RhythmBars(
+    values: IntArray, labels: List<String>, tickEvery: Int, detailLabel: (Int) -> String, modifier: Modifier = Modifier,
+    /** How a count reads (default "N scrobbles"). */
+    countText: (@Composable (Int) -> String)? = null,
+) {
     val accent = LocalAccent.current
     val measurer = rememberTextMeasurer()
     var selected by remember(values.toList()) { mutableStateOf<Int?>(null) }
@@ -304,7 +316,7 @@ fun RhythmBars(values: IntArray, labels: List<String>, tickEvery: Int, detailLab
             Column(Modifier.weight(1f)) {
                 Text(if (selected == null) stringResource(R.string.peak, detailLabel(peak)) else detailLabel(shown), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
                 Text(
-                    pluralStringResource(R.plurals.scrobbles_count, values[shown], values[shown].fmt()) + " · " + (values[shown].toDouble() / total).pct(),
+                    (countText?.invoke(values[shown]) ?: pluralStringResource(R.plurals.scrobbles_count, values[shown], values[shown].fmt())) + " · " + (values[shown].toDouble() / total).pct(),
                     color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold,
                 )
             }

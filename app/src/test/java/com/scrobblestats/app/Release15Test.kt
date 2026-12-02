@@ -164,7 +164,7 @@ class WidgetSizesTest {
                     val v = root.findViewById<View>(id)
                     assertEquals("visible $wDp×$hDp", View.VISIBLE, v.visibility)
                     assertTrue("button fully inside every parent at $wDp×$hDp", fullyVisible(v, root))
-                    assertTrue("button big enough $wDp×$hDp", v.height >= (30 * density).toInt())
+                    assertTrue("button big enough $wDp×$hDp", v.height >= (32 * density).toInt())
                 }
                 // texts stay on one line
                 listOf(R.id.widget_label, R.id.widget_title, R.id.widget_subtitle).forEach { id ->

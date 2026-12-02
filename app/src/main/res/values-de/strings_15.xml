@@ -105,7 +105,7 @@
     <string name="share_card_text">Meine Musik-Statistik – erstellt mit Scrobble Stats</string>
     <string name="share_header_genres">Genre-Profil · %1$s</string>
     <string name="share_header_compat">Musik-Kompatibilität</string>
-    <string name="share_in_range">%1$s in %2$s</string>
+    <string name="share_in_range">%1$s im Zeitraum „%2$s“</string>
     <string name="share_since">Gehört seit %1$s</string>
     <string name="share_my_genres">Meine Genres</string>
     <string name="share_compare_artists">Künstler: %1$s → %2$s</string>
@@ -117,7 +117,7 @@
     <string name="share_compat_artists">Künstler: %1$s Überschneidung</string>
     <string name="share_compat_shared">Wir beide lieben</string>
     <string name="review_hours_measured">Hörzeit aus bekannten Songlängen (%1$s der Scrobbles).</string>
-    <string name="review_hours_estimated">Schätzung: Songlängen nur für %1$s der Scrobbles bekannt, der Rest zählt mit Ø %2$s.</string>
+    <string name="review_hours_estimated">Schätzung: Songlängen nur für %1$s der Scrobbles bekannt, der Rest zählt mit Ø %2$s Min.</string>
     <string name="review_new_vs_known">Neue vs. bekannte Künstler</string>
     <string name="review_new_vs_known_value">%1$s der Scrobbles neu · %2$s bekannt</string>
     <string name="review_varied_month">Abwechslungsreichster: %1$s (%2$s Künstler)</string>
@@ -164,6 +164,11 @@
     <string name="settings_history_from">Historie reicht zurück bis</string>
     <string name="settings_history_progress">Historie geladen</string>
     <string name="settings_history_incomplete">Bis die ganze Historie geladen ist, kommen Statistiken älterer Zeiträume von Last.fm oder sind als unvollständig gekennzeichnet. Wenn sie komplett ist, bekommst du eine Benachrichtigung.</string>
+    <string name="timeline_tap">Auf das Diagramm tippen für einzelne Werte</string>
+    <plurals name="sessions_count">
+        <item quantity="one">%1$s Session</item>
+        <item quantity="other">%1$s Sessions</item>
+    </plurals>
     <plurals name="artists_count">
         <item quantity="one">%1$s Künstler</item>
         <item quantity="other">%1$s Künstler</item>
