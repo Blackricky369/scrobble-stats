@@ -8,14 +8,15 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
 - GitHub-Release mit `ScrobbleStats-1.5.0.apk`, SHA-256 `447da0feacfe5c318e8bdc2dc4b6803a2c3ceb681456a89dd5cfd048b74e9073`,
   Zertifikat `96ede7fe…25e6`, reproduzierbar (`apksigcopier compare` ok)
 - F-Droid-Quelle: 1.4.0, 1.4.1, 1.5.0 (PR scrobble-stats-fdroid#1, live geprüft)
-- Zapstore: siehe unten „Zapstore 1.5.0“
+- Zapstore: veröffentlicht (siehe unten)
 - Datenbank jetzt **Room v5**
 
 ### Zapstore 1.5.0
-- Noch **offen**: Arbeitsordner mit lokaler APK, `release_source: ./ScrobbleStats-1.5.0.apk`, `metadata_sources: []`,
-  `release_notes: ./CHANGELOG.md` (englischer Changelog). `zsp check` war ok (published_version_code 7, Nachweis bis 2028).
-  Es fehlt der Bunker-Link aus Amber + ausdrückliche Erlaubnis des Nutzers, dann
-  `zsp publish --skip-preview --commit da07f993dc22925759ef82470fe79b3d25636a5f zapstore.yaml`.
+- Veröffentlicht am 02.12.2026 (versionCode 8, `--commit da07f99…`, zsp aus Quellcode `6c6f8f8`), `zsp check` zeigt published_version_code 8.
+- Release-Notizen für Zapstore und GitHub: **vollständige** Liste (Neu / Verbessert / Behoben); der Fastlane-Changelog `8.txt`
+  ist wegen der 500-Zeichen-Grenze nur eine Kurzfassung.
+- Amber/Bunker: Die Anfragen müssen innerhalb von 30 s bestätigt werden (`bunkerTimeout`) – `zsp check` im Hintergrund
+  wiederholen, bis `authorized: true`, dann `zsp publish`. Nutzer löscht die Bunker-Verbindung danach.
 
 ## 1.5.0 (versionCode 8) – Entwicklung
 
