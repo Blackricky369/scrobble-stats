@@ -42,6 +42,8 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
 |---|---|---|
 | Künstler doppelt gezählt („Maphra“ 5 + „MAPHRA“ 5 in der Blasen-Karte) | Eigene Scrobbles wurden in der Schreibweise des Players gespeichert, der Sync fügte Last.fms Schreibweise als **zweite Zeile** hinzu (Unique-Index unterschied Groß-/Kleinschreibung) → Room **v5**: `artist`/`album`/`track` mit `COLLATE NOCASE` (Gruppierung, Unique-Index, Suche ohne Groß-/Kleinschreibung), Migration 4→5 entfernt vorhandene Doppel (gleiche Sekunde, gleiche Namen ohne Groß-/Kleinschreibung, auch Umlaute; die spätere = synchronisierte Zeile bleibt, Cover wird übernommen); jede Sync-Seite gleicht ab und übernimmt Last.fms Schreibweise (`ScrobbleDedup.reconcile`) | `data/local/ScrobbleDedup.kt`, `Database.kt` (`MIGRATION_4_5`), `SyncEngine.store`, Tests `ScrobbleDedupTest`, `MigrationTest.v4ToV5RemovesCaseDuplicates` |
 
+Rückmeldung zur Test-APK mit diesem Fix: „scheint alles zu funktionieren“. Einzelne Cover laden nicht (nur sehr wenige Songs, Nutzer vermutet einen nachvollziehbaren Grund) – bei Bedarf Song + Screenshot erfragen und im Protokoll nach „blocked host“/Ladefehlern schauen.
+
 Hinweis für den Nutzer: Die Abend-Erinnerung meldet sich absichtlich **nur**, wenn heute noch nichts gehört wurde und eine Serie läuft.
 
 ### Nächste Schritte
