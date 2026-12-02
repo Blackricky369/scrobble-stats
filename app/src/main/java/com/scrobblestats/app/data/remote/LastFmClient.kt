@@ -329,12 +329,7 @@ class LastFmClient(
         } catch (e: LastFmException) {
             if (e.code == 6) return null else throw e
         } ?: return null
-        return com.scrobblestats.app.domain.LastFmTrackInfo(
-            tags = (o.obj("toptags"))?.list("tag").orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.take(8),
-            userPlaycount = o.long("userplaycount"),
-            listeners = o.long("listeners"),
-            loved = o.str("userloved")?.let { it == "1" },
-        )
+        return parseTrackInfo(o)
     }
 
     // ---------------------------------------------------------------- authentication
@@ -399,6 +394,26 @@ class LastFmClient(
                     album = s?.obj("album")?.str("#text"),
                 )
             }
+        }
+
+        /** Pure – unit tested. track.getInfo → everything the app shows about a song. */
+        fun parseTrackInfo(o: JsonObject): com.scrobblestats.app.domain.LastFmTrackInfo {
+            val album = o.obj("album")
+            val wiki = o.obj("wiki")
+            return com.scrobblestats.app.domain.LastFmTrackInfo(
+                tags = (o.obj("toptags"))?.list("tag").orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.take(8),
+                userPlaycount = o.long("userplaycount"),
+                listeners = o.long("listeners"),
+                loved = o.str("userloved")?.let { it == "1" },
+                durationSec = o.long("duration")?.takeIf { it > 0 }?.let { (it / 1000).toInt() },
+                globalPlaycount = o.long("playcount"),
+                album = album?.str("title")?.takeIf { it.isNotBlank() },
+                albumArtist = album?.str("artist")?.takeIf { it.isNotBlank() },
+                imageUrl = album?.let { bestImage(it["image"]) },
+                summary = wiki?.str("summary")?.let(::cleanSummary)?.takeIf { it.isNotBlank() },
+                published = wiki?.str("published")?.takeIf { it.isNotBlank() },
+                url = o.str("url"),
+            )
         }
 
         /** Strips the HTML link Last.fm appends ("Read more on Last.fm") and any tags/entities. */

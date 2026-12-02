@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Compact home screen widget (1 row): track, media controls, today's count, refresh -->
+<!-- Wide single row: track, media controls, today's count, refresh. All texts are single-line, so
+     nothing can push the controls out of the widget, whatever its size. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -9,9 +10,9 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="14dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="8dp"
-    android:paddingBottom="8dp">
+    android:paddingTop="4dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="4dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -21,8 +22,11 @@
 
         <TextView
             android:id="@+id/widget_label"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:singleLine="true"
             android:text="@string/now_playing_label"
             android:textAllCaps="true"
             android:textColor="#00A8FF"
@@ -35,9 +39,10 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
+            android:singleLine="true"
             android:text="@string/app_name"
             android:textColor="#F2F2F5"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
@@ -46,8 +51,9 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
+            android:singleLine="true"
             android:textColor="#9A9AA8"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -60,33 +66,34 @@
 
         <ImageView
             android:id="@+id/widget_prev"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:contentDescription="@string/ctl_previous"
-            android:padding="5dp"
+            android:padding="6dp"
             android:src="@drawable/ic_skip_previous" />
 
         <ImageView
             android:id="@+id/widget_play"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:contentDescription="@string/ctl_play_pause"
-            android:padding="5dp"
+            android:padding="6dp"
             android:src="@drawable/ic_play" />
 
         <ImageView
             android:id="@+id/widget_next"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:contentDescription="@string/ctl_next"
-            android:padding="5dp"
+            android:padding="6dp"
             android:src="@drawable/ic_skip_next" />
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/widget_count_box"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="8dp"
         android:gravity="end"
         android:orientation="vertical">
 
@@ -94,23 +101,29 @@
             android:id="@+id/widget_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:singleLine="true"
             android:textColor="#00A8FF"
-            android:textSize="24sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_count_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxWidth="72dp"
+            android:maxLines="1"
+            android:singleLine="true"
             android:textColor="#9A9AA8"
             android:textSize="11sp" />
     </LinearLayout>
 
     <ImageView
         android:id="@+id/widget_refresh"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginStart="4dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginStart="2dp"
         android:contentDescription="@string/widget_refresh"
         android:padding="8dp"
         android:src="@drawable/ic_refresh" />

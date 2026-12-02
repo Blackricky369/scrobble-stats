@@ -65,6 +65,7 @@ import com.scrobblestats.app.ui.components.EmptyHint
 import com.scrobblestats.app.ui.components.Equalizer
 import com.scrobblestats.app.ui.components.RhythmBars
 import com.scrobblestats.app.ui.components.fmt
+import com.scrobblestats.app.ui.components.pct0
 import com.scrobblestats.app.ui.theme.Amoled
 import com.scrobblestats.app.ui.theme.LocalAccent
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +82,7 @@ fun ReviewScreen(ui: ReviewUi, onSelectYear: (Int) -> Unit, onBack: () -> Unit, 
     val data = ui.data
     val pages = data?.let { reviewPages(it) }.orEmpty()
     val pager = rememberPagerState { pages.size.coerceAtLeast(1) }
-    val layers = List(8) { rememberGraphicsLayer() }
+    val layers = List(14) { rememberGraphicsLayer() }
     val shareText = data?.let { stringResource(R.string.review_share_text, it.year) }.orEmpty()
 
     Scaffold(
@@ -122,6 +123,7 @@ fun ReviewScreen(ui: ReviewUi, onSelectYear: (Int) -> Unit, onBack: () -> Unit, 
                 data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = accent) }
                 data.scrobbles == 0L -> EmptyHint(stringResource(R.string.empty_period))
                 else -> {
+                    data.extras?.coverage?.let { CoverageNote(it, Modifier.padding(horizontal = 20.dp)) }
                     HorizontalPager(pager, Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), pageSpacing = 12.dp) { page ->
                         ReviewCard(layers[page.coerceIn(0, layers.lastIndex)], data.year) { pages[page](onOpenItem) }
                     }
@@ -171,11 +173,19 @@ private fun reviewPages(r: YearReview): List<Page> = buildList {
             Big(r.scrobbles.fmt())
             Label(pluralStringResource(R.plurals.scrobbles_word, r.scrobbles.toInt().coerceAtMost(Int.MAX_VALUE)))
             Spacer(Modifier.height(24.dp))
-            Line(stringResource(R.string.review_hours, r.estimatedHours.fmt()))
+            val lt = r.extras?.listening
+            Line(stringResource(R.string.review_hours, (lt?.let { Math.round(it.seconds / 3600.0) } ?: r.estimatedHours).fmt()))
             Line(stringResource(R.string.review_active_days, r.activeDays.fmt()))
             Line(stringResource(R.string.review_artists_tracks, r.artists.fmt(), r.tracks.fmt()))
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.review_hours_note), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall)
+            Text(
+                when {
+                    lt == null -> stringResource(R.string.review_hours_note)
+                    lt.reliable -> stringResource(R.string.review_hours_measured, lt.knownShare.pct0())
+                    else -> stringResource(R.string.review_hours_estimated, lt.knownShare.pct0(), "%d:%02d".format(lt.averageSec / 60, lt.averageSec % 60))
+                },
+                color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall,
+            )
         }
     }
     if (r.topArtists.isNotEmpty()) add { open -> TopList(stringResource(R.string.review_top_artist), r.topArtists, open, circle = true) }
@@ -190,6 +200,15 @@ private fun reviewPages(r: YearReview): List<Page> = buildList {
                 Spacer(Modifier.height(24.dp))
                 Line(stringResource(R.string.review_top_new_artist))
                 Text(it, color = LocalAccent.current, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                r.extras?.biggestDiscovery?.let { d -> Text(pluralStringResource(R.plurals.scrobbles_count, d.plays.toInt(), d.plays.fmt()), color = Amoled.TextSecondary) }
+            }
+            r.extras?.newArtistShare?.let { share ->
+                Spacer(Modifier.height(20.dp))
+                Line(stringResource(R.string.review_new_vs_known))
+                Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Amoled.Outline)) {
+                    Box(Modifier.fillMaxWidth(share.toFloat().coerceIn(0f, 1f)).height(12.dp).clip(RoundedCornerShape(6.dp)).background(LocalAccent.current))
+                }
+                Text(stringResource(R.string.review_new_vs_known_value, share.pct0(), (1 - share).pct0()), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -201,11 +220,74 @@ private fun reviewPages(r: YearReview): List<Page> = buildList {
             Label(stringResource(R.string.review_best_month))
             Text(monthsLong[best], color = LocalAccent.current, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             Line(pluralStringResource(R.plurals.scrobbles_count, r.months[best], r.months[best].fmt()))
+            r.extras?.mostVariedMonth?.let { v ->
+                Spacer(Modifier.height(8.dp))
+                Line(stringResource(R.string.review_varied_month, monthsLong[v], r.extras.variedMonthArtists.fmt()))
+            }
             Spacer(Modifier.height(20.dp))
             RhythmBars(r.months, months.toList(), tickEvery = 1, detailLabel = { monthsLong[it] })
         }
     }
-    if (r.topGenres.isNotEmpty()) add { _ ->
+    val x = r.extras
+    if (x != null && (x.biggestClimber != null || x.rediscovered.isNotEmpty())) add { _ ->
+        Column {
+            x.biggestClimber?.let { c ->
+                Label(stringResource(R.string.review_climber))
+                Text(c.name, color = LocalAccent.current, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                c.prevRank?.let { p ->
+                    val now = x.climberRank
+                    Line(if (now != null) stringResource(R.string.review_climber_ranks, p, now) else stringResource(R.string.review_climber_from, p))
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+            if (x.rediscovered.isNotEmpty()) {
+                Label(stringResource(R.string.review_rediscovered))
+                Text(stringResource(R.string.review_rediscovered_sub), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.height(8.dp))
+                x.rediscovered.forEach { a ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Text(a.name, Modifier.weight(1f), color = Amoled.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(a.plays.fmt(), color = Amoled.TextSecondary)
+                    }
+                }
+            }
+        }
+    }
+    if (x?.genres != null && x.genres.artistsUsed > 0) add { _ ->
+        Column {
+            Label(stringResource(R.string.review_genres))
+            Spacer(Modifier.height(10.dp))
+            com.scrobblestats.app.domain.Genre.entries.sortedByDescending { x.genres.share(it) }.filter { x.genres.share(it) > 0.01 }.take(5).forEach { g ->
+                Row(Modifier.padding(vertical = 2.dp)) {
+                    Text(stringResource(g.labelRes), Modifier.weight(1f), color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(x.genres.share(g).pct0(), color = genreColor(g), fontWeight = FontWeight.Bold)
+                }
+            }
+            if (x.quarters.count { it != null && it.artistsUsed > 0 } >= 2) {
+                Spacer(Modifier.height(16.dp))
+                Line(stringResource(R.string.review_taste_year))
+                Row(Modifier.fillMaxWidth().height(120.dp).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    x.quarters.forEachIndexed { i, q ->
+                        Column(Modifier.weight(1f).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Amoled.Outline)) {
+                                if (q != null && q.artistsUsed > 0) com.scrobblestats.app.domain.Genre.entries.forEach { g ->
+                                    val sh = q.share(g).toFloat()
+                                    if (sh > 0.001f) Box(Modifier.fillMaxWidth().weight(sh).background(genreColor(g)))
+                                }
+                            }
+                            Text("Q${i + 1}", color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            if (r.topGenres.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text(r.topGenres.joinToString(" · "), color = LocalAccent.current, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.genre_tags_note), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall)
+        }
+    } else if (r.topGenres.isNotEmpty()) add { _ ->
         Column {
             Label(stringResource(R.string.review_genres))
             Spacer(Modifier.height(12.dp))

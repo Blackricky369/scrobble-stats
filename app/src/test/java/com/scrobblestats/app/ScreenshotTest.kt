@@ -84,6 +84,12 @@ class ScreenshotTest {
         private var searchResult: com.scrobblestats.app.ui.screens.SearchResults? = null
         /** Artist pictures / missing covers, resolved once on Deezer (memory cache → no network while rendering). */
         private var art: com.scrobblestats.app.data.ArtworkRepository? = null
+        // 1.5
+        private var comparison: com.scrobblestats.app.domain.PeriodComparison? = null
+        private var compareA: com.scrobblestats.app.domain.TimeRange? = null
+        private var compareB: com.scrobblestats.app.domain.TimeRange? = null
+        private var sessions: com.scrobblestats.app.domain.SessionStats? = null
+        private var evolution: com.scrobblestats.app.domain.GenreEvolution? = null
     }
 
     private val creds get() = TestCreds.require()
@@ -97,6 +103,7 @@ class ScreenshotTest {
         SyncEngine(settings, client, db.scrobbleDao(), credentials = { creds }).sync()
         profile = client.userInfo(creds.apiKey, creds.username)
         val repo = StatsRepository(db.scrobbleDao(), client, settings)
+        val insights = com.scrobblestats.app.data.InsightsRepository(db, repo, TagRepository(db, client), settings)
         listOf(Period.D7, Period.D30, Period.ALL).forEach { snapshots[it] = repo.load(repo.rangeFor(it), creds, profile) }
         val all = snapshots.getValue(Period.ALL)
         cloud = TagRepository(db, client).cloud(creds.apiKey, all.topArtists)
@@ -117,6 +124,17 @@ class ScreenshotTest {
         println("streaks: $streaks")
         streakDetails = repo.streakDetails()
         println("streak details: badges=${streakDetails?.badges} artistStreaks=${streakDetails?.artistStreaks?.take(3)} upcoming=${streakDetails?.upcoming}")
+        // 1.5 analyses on the live-synced history
+        // two full months with data (the test account is young): last month vs. the one before
+        val z = java.time.ZoneId.systemDefault()
+        val thisMonth = LocalDate.now(z).withDayOfMonth(1)
+        fun month(start: LocalDate) = com.scrobblestats.app.domain.TimeRange(Period.CUSTOM, start.atStartOfDay(z).toEpochSecond(), start.plusMonths(1).atStartOfDay(z).toEpochSecond())
+        compareB = month(thisMonth.minusMonths(1))
+        compareA = month(thisMonth.minusMonths(2))
+        comparison = insights.compare(compareA!!, compareB!!, creds, profile, withGenres = true)
+        sessions = insights.sessions(repo.rangeFor(Period.M12), 30)
+        evolution = insights.genreEvolution(repo.rangeFor(Period.ALL), creds.apiKey)
+        println("sessions: ${sessions?.sessions} avg=${sessions?.avgSec}s longest=${sessions?.longest}; evolution points=${evolution?.points?.size} rising=${evolution?.rising} falling=${evolution?.falling}")
         recentItems = repo.recent(60, 0)
         onThisDay = repo.onThisDay()
         println("on this day: ${onThisDay.map { it.yearsAgo to it.scrobbles }}")
@@ -124,9 +142,11 @@ class ScreenshotTest {
         val (sa, sb, st) = repo.search(q)
         searchResult = com.scrobblestats.app.ui.screens.SearchResults(q, sa, sb, st)
         val r = repo.yearReview(LocalDate.now().year)
-        review = r.copy(topArtists = r.topArtists.take(5), topGenres = cloud!!.words.take(5).map { it.label })
+        val extras = insights.yearExtras(LocalDate.now().year, creds.apiKey, withGenres = true)
+        println("year extras: climber=${extras.biggestClimber?.name} rediscovered=${extras.rediscovered.map { it.name }} listening=${extras.listening} coverage=${extras.coverage}")
+        review = r.copy(topArtists = r.topArtists.take(5), topGenres = cloud!!.words.take(5).map { it.label }, extras = extras)
         // Artist pictures and covers Last.fm lacks come from Deezer – resolve them now, like the app does lazily.
-        val artRepo = com.scrobblestats.app.data.ArtworkRepository(db.infoCacheDao(), com.scrobblestats.app.data.remote.DeezerClient(OkHttpClient()), enabled = { true })
+        val artRepo = com.scrobblestats.app.data.ArtworkRepository(db.infoCacheDao(), com.scrobblestats.app.data.remote.DeezerClient(OkHttpClient()), sources = { com.scrobblestats.app.data.ArtSources(true, false, false) })
         val keys = buildList {
             snapshots.values.forEach { snap -> snap.topArtists.take(25).forEach { add(com.scrobblestats.app.data.ArtKey.Artist(it.name)) } }
             add(com.scrobblestats.app.data.ArtKey.Artist(detail!!.name))
@@ -239,6 +259,68 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "de-w400dp-h860dp-xhdpi") fun reviewDe() { ensureData()
         shot("de_5_review", Locale.GERMANY) { ReviewScreen(ReviewUi(listOf(review!!.year), review!!.year, review), {}, {}, {}) }
     }
+    // ------------------------------------------------------------------ 1.5 screens
+    @Test @Config(qualifiers = "de-w400dp-h2400dp-xhdpi") fun compareDe() { ensureData()
+        shot("de_20_periods", Locale.GERMANY) {
+            com.scrobblestats.app.ui.screens.CompareScreen(com.scrobblestats.app.CompareUi(compareA, compareB, comparison), {}, { _, _ -> }, {}, {}, {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "en-w400dp-h2400dp-xhdpi") fun compareEn() { ensureData()
+        shot("en_20_periods", Locale.US) {
+            com.scrobblestats.app.ui.screens.CompareScreen(com.scrobblestats.app.CompareUi(compareA, compareB, comparison), {}, { _, _ -> }, {}, {}, {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "de-w400dp-h2000dp-xhdpi") fun sessionsDe() { ensureData()
+        shot("de_21_sessions", Locale.GERMANY) {
+            com.scrobblestats.app.ui.screens.SessionsScreen(com.scrobblestats.app.SessionsUi(Period.M12, 30, sessions), null, Period.entries.toSet(), {}, {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "de-w400dp-h2000dp-xhdpi") fun genreEvolutionDe() { ensureData()
+        shot("de_22_genres", Locale.GERMANY) {
+            com.scrobblestats.app.ui.screens.GenreEvolutionScreen(com.scrobblestats.app.GenreEvoUi(Period.ALL, evolution), {}, {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "de-w400dp-h1400dp-xhdpi") fun diagnosisDe() {
+        val now = System.currentTimeMillis()
+        fun e(i: Long, st: String, r: String, d: String? = null) = com.scrobblestats.app.data.local.ScrobbleLogEntry(i, now - i * 240_000, "Evanescence", "Track $i", "com.aspiro.tidal", st, r, d)
+        shot("de_23_diagnosis", Locale.GERMANY) {
+            com.scrobblestats.app.ui.screens.DiagnosisScreen(listOf(
+                e(1, "SENT", "OK"), e(2, "QUEUED", "WAITING_NETWORK"), e(3, "DUPLICATE", "ALREADY_SCROBBLED"),
+                e(4, "SKIPPED", "NOT_LONG_ENOUGH", "42/120"), e(5, "REJECTED", "SERVER_REJECTED", "Track ignored"),
+                e(6, "SKIPPED", "PLAYER_NOT_ALLOWED"), e(7, "SENT", "OK", "→ Evanescence – Bring Me to Life"),
+            ), {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "de-w400dp-h900dp-xhdpi") fun shareArtistDe() { ensureData()
+        shot("de_24_share", Locale.GERMANY) {
+            com.scrobblestats.app.ui.screens.ShareScreen(com.scrobblestats.app.ui.screens.ShareContent.Artist(detail!!, "30 Tage", genreUi?.mine), {})
+        }
+    }
+    @Test @Config(qualifiers = "de-w400dp-h900dp-xhdpi") fun sharePeriodDe() { ensureData()
+        shot("de_25_share_period", Locale.GERMANY) {
+            com.scrobblestats.app.ui.screens.ShareScreen(com.scrobblestats.app.ui.screens.ShareContent.Period(snapshots.getValue(Period.D30), "30 Tage"), {})
+        }
+    }
+    @Test @Config(qualifiers = "de-w400dp-h1600dp-xhdpi") fun recentFilterDe() { ensureData()
+        val f = com.scrobblestats.app.ui.screens.HistoryFilter(artist = snapshots.getValue(Period.ALL).topArtists.first().name, byCount = true)
+        val grouped = snapshots.getValue(Period.ALL).topTracks.filter { it.subtitle == f.artist }.take(15)
+        shot("de_26_history_filter", Locale.GERMANY) {
+            com.scrobblestats.app.ui.screens.RecentScreen(com.scrobblestats.app.ui.screens.RecentUi(filter = f, grouped = grouped, filteredCount = grouped.sumOf { it.plays }), {}, {}, {}, {})
+        }
+    }
+    @Test @Config(qualifiers = "de-w400dp-h1400dp-xhdpi") fun settings15De() {
+        shot("de_27_settings_15", Locale.GERMANY) {
+            Column(Modifier.padding(16.dp)) {
+                com.scrobblestats.app.ui.screens.PictureSourcesCard(com.scrobblestats.app.data.ArtSources(true, true, false), {}, {}, {})
+                androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+                com.scrobblestats.app.ui.screens.FeaturesCard(setOf(com.scrobblestats.app.data.DashCard.DISTRIBUTION), true, true, true, {}, {}, {}, {})
+                androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+                com.scrobblestats.app.ui.screens.NotificationsCard(true, false, {}, {}, true, {})
+                com.scrobblestats.app.ui.screens.DonateRow()
+            }
+        }
+    }
+
     @Test @Config(qualifiers = "+en") fun settingsEn() { ensureData()
         shot("en_6_settings", Locale.US) {
             SettingsScreen(creds.username, SyncStatus(localCount = 585, remoteTotal = 585, fullHistory = true, lastSyncMs = System.currentTimeMillis()),
@@ -296,12 +378,12 @@ class ScreenshotTest {
              else "Recently played,\nwith covers" to "Search your whole history · on this day"
         5 -> if (de) "Tauch ein in\njeden Künstler" to "Verlauf, erstes & letztes Hören, Top-Songs"
              else "Dive into\nevery artist" to "History, first & last play, top tracks"
-        6 -> if (de) "All deine Alben,\nall deine Cover" to "Top-Alben mit Plays"
-             else "All your albums,\nall your covers" to "Top albums with play counts"
+        6 -> if (de) "Vergleiche\nbeliebige Zeiträume" to "Jan–März 2025 vs. 2026 · Ranglisten mit Rangänderung"
+             else "Compare\nany two periods" to "Jan–Mar 2025 vs. 2026 · rankings with rank changes"
         7 -> if (de) "Wie hörst du im\nVergleich zu allen?" to "Dein Genre-Profil vs. Durchschnitt"
              else "How do you compare\nto everyone else?" to "Your genre profile vs. the average listener"
-        8 -> if (de) "Bleib dran –\ndeine Hör-Serien" to "Kalender, Abzeichen, Meilensteine"
-             else "Keep your\nstreak alive" to "Calendar, badges and milestones"
+        8 -> if (de) "Wie sich dein\nGeschmack verändert" to "Genre-Entwicklung, Hörsessions, Untergenres"
+             else "How your\ntaste changes" to "Genre development, listening sessions, sub-genres"
         9 -> if (de) "Dein Jahr\nim Rückblick" to "Durchwischen und teilen"
              else "Your year\nin review" to "Swipe through your year and share it"
         else -> if (de) "In zwei Minuten\nstartklar" to "Schritt-für-Schritt-Anleitung, Deutsch & Englisch"
@@ -312,7 +394,7 @@ class ScreenshotTest {
         ensureData()
         val locale = if (de) Locale.GERMANY else Locale.US
         val (title, sub) = caption(n, de)
-        val accent = when (n) { 2, 9 -> AccentScheme.LASTFM_RED; 7 -> AccentScheme.VIOLET; 8 -> AccentScheme.ORANGE; else -> AccentScheme.NEON_BLUE }
+        val accent = when (n) { 2, 9 -> AccentScheme.LASTFM_RED; 7 -> AccentScheme.VIOLET; 8 -> AccentScheme.ORANGE; 6 -> AccentScheme.EMERALD; else -> AccentScheme.NEON_BLUE }
         showcase("$n", title, sub, accent, locale) {
             when (n) {
                 1 -> Column { PeriodChips(Period.D30, {}, onCustom = {}); OverviewScreen(creds.username, profile, np, Period.D30, null, snapshots[Period.D30], {}, {}, streaks = streaks) }
@@ -320,17 +402,9 @@ class ScreenshotTest {
                 3 -> RankingsScreen(snapshots[Period.D30]) {}
                 4 -> com.scrobblestats.app.ui.screens.RecentScreen(com.scrobblestats.app.ui.screens.RecentUi(recentItems, true, false, onThisDay = onThisDay), {}, {}, {}, {})
                 5 -> DetailScreen(DetailUi(DetailKey(ItemKind.ARTIST, detail!!.name, null), detail), if (de) "30 Tage" else "30 days", {}, {})
-                6 -> Column {
-                    PeriodChips(Period.ALL, {}, onCustom = {})
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        com.scrobblestats.app.ui.components.AppCard {
-                            com.scrobblestats.app.ui.components.SectionTitle(if (de) "Top-Alben" else "Top albums", if (de) "Cover-Raster · Gesamte Zeit" else "Cover grid · All time")
-                            com.scrobblestats.app.ui.components.AlbumGrid(snapshots.getValue(Period.ALL).topAlbums, max = 18)
-                        }
-                    }
-                }
-                7 -> Column(Modifier.padding(horizontal = 6.dp)) { com.scrobblestats.app.ui.components.GenreCard(genreUi, if (de) "Gesamte Zeit" else "All time") {} }
-                8 -> com.scrobblestats.app.ui.screens.StreaksScreen(com.scrobblestats.app.ui.screens.StreaksUi(streakDetails, false), true, {}, {}, {})
+                6 -> com.scrobblestats.app.ui.screens.CompareScreen(com.scrobblestats.app.CompareUi(compareA, compareB, comparison), {}, { _, _ -> }, {}, {}, {}, {})
+                7 -> Column(Modifier.padding(horizontal = 6.dp)) { com.scrobblestats.app.ui.components.GenreCard(genreUi, if (de) "Gesamte Zeit" else "All time", {}) }
+                8 -> com.scrobblestats.app.ui.screens.GenreEvolutionScreen(com.scrobblestats.app.GenreEvoUi(Period.ALL, evolution), {}, {}, {})
                 9 -> ReviewScreen(ReviewUi(listOf(review!!.year), review!!.year, review), {}, {}, {})
                 else -> SetupScreen(SetupState(), { _, _, _, _, _ -> }, language = if (de) AppLanguage.GERMAN else AppLanguage.ENGLISH)
             }
@@ -443,8 +517,10 @@ class ScreenshotTest {
             appearanceExtra = { AppearanceExtras(light, {}, setOf(Period.D7, Period.D30, Period.ALL)) {} },
             afterSync = {
                 com.scrobblestats.app.ui.screens.ScrobbleCard(com.scrobblestats.app.ui.screens.ScrobbleSettingsUi(true, true, true, players, 3), {}, {}, {}, {})
-                com.scrobblestats.app.ui.screens.InfoFieldsCard(setOf(com.scrobblestats.app.domain.InfoField.ISRC), true, {}) {}
-                com.scrobblestats.app.ui.screens.NotificationsCard(true, false, {}, {})
+                com.scrobblestats.app.ui.screens.InfoFieldsCard(setOf(com.scrobblestats.app.domain.InfoField.ISRC)) {}
+                com.scrobblestats.app.ui.screens.PictureSourcesCard(com.scrobblestats.app.data.ArtSources(true, false, false), {}, {}, {})
+                com.scrobblestats.app.ui.screens.FeaturesCard(emptySet(), true, true, true, {}, {}, {}, {})
+                com.scrobblestats.app.ui.screens.NotificationsCard(true, false, {}, {}, false, {})
             },
             beforePrivacy = {
                 com.scrobblestats.app.ui.screens.BackupCard({}, {})

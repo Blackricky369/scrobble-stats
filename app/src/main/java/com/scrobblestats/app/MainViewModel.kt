@@ -94,6 +94,40 @@ data class ReviewUi(
     val loading: Boolean = false,
 )
 
+data class CompareUi(
+    val a: TimeRange? = null,
+    val b: TimeRange? = null,
+    val result: com.scrobblestats.app.domain.PeriodComparison? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+) {
+    companion object {
+        /** The same calendar window [years] earlier (Jan–Mar 2026 → Jan–Mar 2025). */
+        fun shiftYears(r: TimeRange, years: Long, zone: ZoneId): TimeRange {
+            val f = Instant.ofEpochSecond(r.fromUts).atZone(zone).plusYears(years).toEpochSecond()
+            val t = Instant.ofEpochSecond(r.toUts).atZone(zone).plusYears(years).toEpochSecond()
+            return TimeRange(Period.CUSTOM, f, t)
+        }
+    }
+}
+
+data class SessionsUi(
+    val period: Period = Period.D30,
+    val gap: Int = 30,
+    val data: com.scrobblestats.app.domain.SessionStats? = null,
+    val loading: Boolean = false,
+)
+
+data class GenreEvoUi(
+    val period: Period = Period.M12,
+    val data: com.scrobblestats.app.domain.GenreEvolution? = null,
+    val loading: Boolean = false,
+    val disabled: Boolean = false,
+    val error: String? = null,
+    val done: Int = 0,
+    val total: Int = 0,
+)
+
 data class FriendUi(
     val username: String,
     val compat: com.scrobblestats.app.domain.Compatibility? = null,
@@ -259,6 +293,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_tags.value[p]?.cloud != null) return
         tagJobs[p]?.cancel()
         tagJobs[p] = viewModelScope.launch {
+            if (!settings.genreData.first()) return@launch // genre data from Last.fm switched off: no artist tags are loaded
             _tags.update { it + (p to TagUi(loading = true)) }
             try {
                 val cloud = container.tags.cloud(creds.apiKey, snapshot.topArtists) { done, total ->
@@ -281,6 +316,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!force && _genre.value[p]?.mine != null) return
         genreJobs[p]?.cancel()
         genreJobs[p] = viewModelScope.launch {
+            if (!settings.genreData.first()) return@launch
             val scope = _genreScope.value
             val country = _profile.value?.country
             _genre.update { it + (p to (it[p] ?: com.scrobblestats.app.domain.GenreUi()).copy(loading = true, scope = scope, country = country, error = null)) }
@@ -377,6 +413,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val creds = currentCreds() ?: return
         val key = DetailKey(kind, name, artist)
         _detail.value = DetailUi(key)
+        (if (kind == ItemKind.ARTIST) name else artist)?.let { loadArtistGenres(it) }
         detailJob?.cancel()
         detailJob = viewModelScope.launch {
             try {
@@ -406,9 +443,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val r = container.stats.yearReview(year)
-                val genres = runCatching { container.tags.cloud(creds.apiKey, r.topArtists).words.take(5).map { it.label } }.getOrDefault(emptyList())
+                val genres = if (!settings.genreData.first()) emptyList()
+                else runCatching { container.tags.cloud(creds.apiKey, r.topArtists).words.take(5).map { it.label } }.getOrDefault(emptyList())
                 val review = r.copy(topArtists = r.topArtists.take(5), topGenres = genres)
                 if (_review.value.year == year) _review.update { it.copy(data = review, loading = false) }
+                // 1.5 extras (climbers, rediscoveries, genres per quarter, listening time) arrive a moment later
+                val extras = runCatching { container.insights.yearExtras(year, creds.apiKey, settings.genreData.first()) }
+                    .onFailure { if (it is CancellationException) throw it; ErrorLog.log("review", "extras failed", it) }.getOrNull()
+                if (extras != null && _review.value.year == year) _review.update { it.copy(data = it.data?.copy(extras = extras)) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _review.update { it.copy(loading = false) }
@@ -420,6 +462,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ other users
 
     fun openFriend(username: String) {
+        if (!friendsEnabled.value) return
         val name = username.trim().ifEmpty { return }
         viewModelScope.launch { settings.rememberFriend(name) }
         _friend.value = FriendUi(name)
@@ -431,6 +474,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadCompatibility(name: String) {
         val creds = currentCreds() ?: return
         viewModelScope.launch {
+            if (!settings.genreData.first()) return@launch // needs the genre profiles
             _friend.update { it?.copy(compatLoading = true) }
             val result = runCatching {
                 val theirArtists = container.lastFm.topArtists(creds.apiKey, name, "overall", 200).items
@@ -564,7 +608,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settings.saveCredentials(profile.name, key, secret)
         if (session != null) {
             settings.saveSession(session.first, session.second)
-            settings.setScrobbleEnabled(true) // that's what the session is for; players still need to be allowed
+            // Scrobbling stays off until the user switches it on in the settings (1.5).
             com.scrobblestats.app.widget.LiveMedia.ensureBound(getApplication())
         }
         _profile.value = profile
@@ -688,7 +732,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val disabledInfo: StateFlow<Set<InfoField>> = settings.disabledInfo.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     val streakReminder: StateFlow<Boolean> = settings.streakReminder.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val deezerImages: StateFlow<Boolean> = settings.deezerImages.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    fun setDeezerImages(on: Boolean) = viewModelScope.launch { settings.setDeezerImages(on); if (!on) container.artwork.clearMemory() }
+    fun setDeezerImages(on: Boolean) = viewModelScope.launch { settings.setDeezerImages(on); artSourceChanged(on) }
+    val artSources: StateFlow<com.scrobblestats.app.data.ArtSources> = settings.artSources
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.scrobblestats.app.data.ArtSources(true, false, false))
+    fun setItunesCovers(on: Boolean) = viewModelScope.launch { settings.setItunesCovers(on); artSourceChanged(on) }
+    fun setMusicBrainzCovers(on: Boolean) = viewModelScope.launch { settings.setMusicBrainzCovers(on); artSourceChanged(on) }
+    /** On: look up again what had no picture so far. Off: pictures of that source disappear at once. */
+    private suspend fun artSourceChanged(on: Boolean) {
+        if (on) container.artwork.forgetMisses() else container.artwork.clearMemory()
+    }
+
+    // ------------------------------------------------------------------ 1.5: optional features
+
+    val lockScreen: StateFlow<Boolean> = settings.lockScreen.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setLockScreen(on: Boolean) = viewModelScope.launch {
+        settings.setLockScreen(on)
+        com.scrobblestats.app.widget.NowPlayingNotifier.update(getApplication())
+    }
+    val hiddenCards: StateFlow<Set<com.scrobblestats.app.data.DashCard>> = settings.hiddenCards.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    fun setCardVisible(card: com.scrobblestats.app.data.DashCard, visible: Boolean) = viewModelScope.launch { settings.setCardVisible(card, visible) }
+    val onThisDayEnabled: StateFlow<Boolean> = settings.onThisDay.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setOnThisDay(on: Boolean) = viewModelScope.launch {
+        settings.setOnThisDay(on)
+        if (on) refreshRecent() else _recent.update { it.copy(onThisDay = emptyList()) }
+    }
+    val genreData: StateFlow<Boolean> = settings.genreData.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setGenreData(on: Boolean) = viewModelScope.launch {
+        settings.setGenreData(on)
+        tagJobs.values.forEach { it.cancel() }; genreJobs.values.forEach { it.cancel() }
+        _tags.value = emptyMap(); _genre.value = emptyMap()
+        if (on) {
+            val p = _period.value
+            val creds = currentCreds()
+            val snap = _stats.value[p]
+            if (creds != null && snap != null) { loadTags(p, snap, creds); loadGenre(p, snap, creds) }
+        }
+    }
+    val friendsEnabled: StateFlow<Boolean> = settings.friendsEnabled.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setFriendsEnabled(on: Boolean) = viewModelScope.launch { settings.setFriendsEnabled(on); if (!on) closeFriend() }
     val weeklyReport: StateFlow<Boolean> = settings.weeklyReport.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val friends: StateFlow<List<SavedFriend>> = settings.friends.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val queue: StateFlow<List<QueuedScrobble>> = container.scrobbles.queue.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -779,7 +860,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val shownNowPlaying: StateFlow<NowPlaying?> = combine(LiveMedia.current, _nowPlaying) { live, api ->
         when {
             live == null -> api
-            api != null && api.track.equals(live.track, true) && api.artist.equals(live.artist, true) -> live.copy(imageUrl = api.imageUrl, album = live.album ?: api.album)
+            api != null && api.track.equals(live.track, true) && api.artist.equals(live.artist, true) -> live.copy(imageUrl = live.imageUrl ?: api.imageUrl, album = live.album ?: api.album)
             else -> live
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -850,7 +931,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun refreshRecent() {
         val count = maxOf(RECENT_PAGE, _recent.value.items.size)
         val items = container.stats.recent(count, 0)
-        val otd = runCatching { container.stats.onThisDay() }.getOrDefault(emptyList())
+        val otd = if (!settings.onThisDay.first()) emptyList() else runCatching { container.stats.onThisDay() }.getOrDefault(emptyList())
         _recent.update { it.copy(items = items, hasMore = items.size >= count, loading = false, onThisDay = otd) }
     }
 
@@ -863,8 +944,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------------ 1.5: history filter
+
+    private var filterJob: Job? = null
+
+    fun setHistoryFilter(f: com.scrobblestats.app.ui.screens.HistoryFilter) {
+        _recent.update { it.copy(filter = f, filtered = emptyList(), grouped = emptyList(), filteredCount = 0, filteredHasMore = false) }
+        loadFiltered(reset = true)
+    }
+
+    /** [startUtcMillis]/[endUtcMillis] from the date range picker (end inclusive). */
+    fun setHistoryDates(startUtcMillis: Long, endUtcMillis: Long) {
+        val zone = ZoneId.systemDefault()
+        val s = Instant.ofEpochMilli(startUtcMillis).atOffset(ZoneOffset.UTC).toLocalDate()
+        val e = Instant.ofEpochMilli(endUtcMillis).atOffset(ZoneOffset.UTC).toLocalDate()
+        setHistoryFilter(_recent.value.filter.copy(from = s.atStartOfDay(zone).toEpochSecond(), to = e.plusDays(1).atStartOfDay(zone).toEpochSecond()))
+    }
+
+    fun loadMoreFiltered() = loadFiltered(reset = false)
+
+    private fun loadFiltered(reset: Boolean) {
+        val ui = _recent.value
+        val f = ui.filter
+        if (!f.active) return
+        val q = ui.query
+        filterJob?.cancel()
+        filterJob = viewModelScope.launch {
+            _recent.update { it.copy(filteredLoading = true) }
+            if (reset) delay(150)
+            val offset = if (reset) 0 else if (f.byCount) ui.grouped.size else ui.filtered.size
+            val count = container.stats.historyCount(f, q)
+            if (f.byCount) {
+                val more = container.stats.historyByCount(f, q, RECENT_PAGE, offset)
+                _recent.update { if (it.filter != f) it else it.copy(grouped = (if (reset) emptyList() else it.grouped) + more, filteredCount = count, filteredHasMore = more.size >= RECENT_PAGE, filteredLoading = false) }
+            } else {
+                val more = container.stats.history(f, q, RECENT_PAGE, offset)
+                _recent.update { if (it.filter != f) it else it.copy(filtered = (if (reset) emptyList() else it.filtered) + more, filteredCount = count, filteredHasMore = more.size >= RECENT_PAGE, filteredLoading = false) }
+            }
+        }
+    }
+
     fun search(query: String) {
         _recent.update { it.copy(query = query, results = if (query.trim() == it.results?.query) it.results else null) }
+        if (_recent.value.filter.active) { loadFiltered(reset = true); return } // the text narrows the filtered history
         searchJob?.cancel()
         val q = query.trim()
         if (q.length < 2) return
@@ -891,6 +1013,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setStreakReminder(on: Boolean) = viewModelScope.launch {
         settings.setStreakReminder(on)
         com.scrobblestats.app.data.Reports.setReminder(getApplication(), on)
+    }
+
+    /** Shows the evening reminder / weekly report right now – to check that notifications arrive. */
+    fun testReport(weekly: Boolean) {
+        com.scrobblestats.app.data.Reports.runNow(getApplication(), if (weekly) com.scrobblestats.app.data.Reports.ACTION_WEEKLY else com.scrobblestats.app.data.Reports.ACTION_REMINDER, test = true)
+        _messages.tryEmit(str(R.string.notif_test_sent))
     }
 
     fun setWeeklyReport(on: Boolean) = viewModelScope.launch {
@@ -954,6 +1082,108 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val errorLog: StateFlow<String> = _errorLog.asStateFlow()
     fun loadErrorLog() = viewModelScope.launch { _errorLog.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ErrorLog.read() } }
     fun clearErrorLog() = viewModelScope.launch { ErrorLog.clear(); _errorLog.value = ""; loadStorage() }
+
+    // ================================================================== 1.5: analyses
+
+    private val _compare = MutableStateFlow(CompareUi())
+    val compare: StateFlow<CompareUi> = _compare.asStateFlow()
+    private var compareJob: Job? = null
+
+    /** Opens the comparison with "this period vs. the same period one year earlier" as a start. */
+    fun openCompare() {
+        if (_compare.value.a == null) {
+            val b = rangeOf(_period.value)?.takeIf { _period.value != Period.ALL } ?: container.stats.rangeFor(Period.D30)
+            setCompareRanges(CompareUi.shiftYears(b, -1, ZoneId.systemDefault()), b)
+        } else if (_compare.value.result == null) runCompare()
+    }
+
+    fun setCompareRanges(a: TimeRange, b: TimeRange) {
+        _compare.value = CompareUi(a = a, b = b)
+        runCompare()
+    }
+
+    private fun runCompare() {
+        val creds = currentCreds() ?: return
+        val (a, b) = _compare.value.a to _compare.value.b
+        if (a == null || b == null) return
+        compareJob?.cancel()
+        compareJob = viewModelScope.launch {
+            _compare.update { it.copy(loading = true, error = null) }
+            try {
+                val r = container.insights.compare(a, b, creds, _profile.value, settings.genreData.first())
+                _compare.update { if (it.a == a && it.b == b) it.copy(result = r, loading = false) else it }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _compare.update { it.copy(loading = false, error = errors.of(e)) }
+            }
+        }
+    }
+
+    private val _sessions = MutableStateFlow(SessionsUi())
+    val sessions: StateFlow<SessionsUi> = _sessions.asStateFlow()
+    private var sessionsJob: Job? = null
+
+    fun openSessions(p: Period = _period.value.takeIf { it != Period.CUSTOM || _custom.value != null } ?: Period.D30) {
+        _sessions.update { it.copy(period = p) }
+        loadSessions()
+    }
+
+    fun setSessionGap(min: Int) { _sessions.update { it.copy(gap = min) }; loadSessions() }
+    fun setSessionPeriod(p: Period) { _sessions.update { it.copy(period = p) }; loadSessions() }
+
+    private fun loadSessions() {
+        val ui = _sessions.value
+        val range = rangeOf(ui.period) ?: container.stats.rangeFor(Period.D30)
+        sessionsJob?.cancel()
+        sessionsJob = viewModelScope.launch {
+            _sessions.update { it.copy(loading = true) }
+            val r = runCatching { container.insights.sessions(range, ui.gap) }
+                .onFailure { if (it is CancellationException) throw it; ErrorLog.log("sessions", "failed", it) }.getOrNull()
+            _sessions.update { if (it.period == ui.period && it.gap == ui.gap) it.copy(data = r, loading = false) else it }
+        }
+    }
+
+    private val _genreEvo = MutableStateFlow(GenreEvoUi())
+    val genreEvo: StateFlow<GenreEvoUi> = _genreEvo.asStateFlow()
+    private var genreEvoJob: Job? = null
+
+    fun openGenreEvolution(p: Period = Period.M12) { _genreEvo.update { it.copy(period = p) }; loadGenreEvolution() }
+    fun setGenreEvoPeriod(p: Period) { _genreEvo.update { it.copy(period = p) }; loadGenreEvolution() }
+
+    private fun loadGenreEvolution() {
+        val creds = currentCreds() ?: return
+        val ui = _genreEvo.value
+        val range = rangeOf(ui.period) ?: container.stats.rangeFor(Period.M12)
+        genreEvoJob?.cancel()
+        genreEvoJob = viewModelScope.launch {
+            if (!settings.genreData.first()) { _genreEvo.update { it.copy(disabled = true, loading = false) }; return@launch }
+            _genreEvo.update { it.copy(loading = true, disabled = false, error = null, done = 0, total = 0) }
+            try {
+                val r = container.insights.genreEvolution(range, creds.apiKey) { d, t -> _genreEvo.update { it.copy(done = d, total = t) } }
+                _genreEvo.update { if (it.period == ui.period) it.copy(data = r, loading = false) else it }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _genreEvo.update { it.copy(loading = false, error = errors.of(e)) }
+            }
+        }
+    }
+
+    /** Genres of the artist on its detail page. */
+    private val _artistGenres = MutableStateFlow<Pair<String, Pair<com.scrobblestats.app.domain.GenreProfile, List<com.scrobblestats.app.domain.SubGenre>>>?>(null)
+    val artistGenres: StateFlow<Pair<String, Pair<com.scrobblestats.app.domain.GenreProfile, List<com.scrobblestats.app.domain.SubGenre>>>?> = _artistGenres.asStateFlow()
+
+    private fun loadArtistGenres(artist: String) {
+        val creds = currentCreds() ?: return
+        viewModelScope.launch {
+            if (!settings.genreData.first()) { _artistGenres.value = null; return@launch }
+            val r = runCatching { container.insights.artistGenres(creds.apiKey, artist) }.getOrNull() ?: return@launch
+            _artistGenres.value = artist to r
+        }
+    }
+
+    val scrobbleLog: StateFlow<List<com.scrobblestats.app.data.local.ScrobbleLogEntry>> =
+        container.scrobbles.log.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun clearScrobbleLog() = viewModelScope.launch { container.scrobbles.clearLog() }
 
     // Declared last: every property above is initialised before the session starts.
     init {

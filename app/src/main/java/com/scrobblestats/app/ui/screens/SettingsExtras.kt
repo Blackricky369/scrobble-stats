@@ -145,6 +145,10 @@ private fun <T> ChipRow(options: List<Pair<T, String>>, isSelected: (T) -> Boole
     }
 }
 
+/** Same chip row for other screens of the settings package. */
+@Composable
+fun <T> ChipRowPublic(options: List<Pair<T, String>>, isSelected: (T) -> Boolean, onClick: (T) -> Unit) = ChipRow(options, isSelected, onClick)
+
 /** Re-evaluates [check] whenever the app comes back to the foreground (e.g. from system settings). */
 @Composable
 private fun rememberOnResume(check: () -> Boolean): Boolean {
@@ -202,6 +206,7 @@ fun ScrobbleCard(
     onAutoCorrect: (Boolean) -> Unit,
     onOpenPlayers: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenDiagnosis: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val live = rememberOnResume { com.scrobblestats.app.widget.LiveMedia.isEnabled(context) }
@@ -236,6 +241,7 @@ fun ScrobbleCard(
             if (ui.players.none { it.allowed }) Hint(stringResource(R.string.scrobble_no_player_allowed), warning = true)
         }
         LinkRow(stringResource(R.string.scrobble_queue), if (ui.pending > 0) pluralStringResource(R.plurals.queue_count, ui.pending, ui.pending) else null, onOpenQueue)
+        if (onOpenDiagnosis != null) LinkRow(stringResource(R.string.diag_title), null, onOpenDiagnosis)
         if (ui.status.needsSession) Hint(stringResource(R.string.queue_no_session), warning = true)
         else ui.status.lastError?.let { Hint(stringResource(R.string.queue_last_error, it), warning = true) }
     }
@@ -258,14 +264,25 @@ private fun RequirementRow(label: String, ok: Boolean, fixLabel: String, onFix: 
 // ---------------------------------------------------------------- notifications, backup, storage
 
 @Composable
-fun NotificationsCard(reminder: Boolean, weekly: Boolean, onReminder: (Boolean) -> Unit, onWeekly: (Boolean) -> Unit) {
+fun NotificationsCard(
+    reminder: Boolean, weekly: Boolean, onReminder: (Boolean) -> Unit, onWeekly: (Boolean) -> Unit,
+    lockScreen: Boolean = false, onLockScreen: ((Boolean) -> Unit)? = null,
+    onTestReminder: (() -> Unit)? = null, onTestWeekly: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val allowed = rememberOnResume { androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled() }
     AppCard {
         SectionTitle(stringResource(R.string.notifications_title))
         SwitchRow(stringResource(R.string.reminder_toggle), stringResource(R.string.reminder_toggle_sub), reminder, onChange = onReminder)
         SwitchRow(stringResource(R.string.weekly_toggle), stringResource(R.string.weekly_toggle_sub), weekly, onChange = onWeekly)
-        if (!allowed && (reminder || weekly)) {
+        if (onTestReminder != null && onTestWeekly != null && (reminder || weekly)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (reminder) TextButton(onTestReminder) { Text(stringResource(R.string.notif_test_reminder), color = LocalAccent.current) }
+                if (weekly) TextButton(onTestWeekly) { Text(stringResource(R.string.notif_test_weekly), color = LocalAccent.current) }
+            }
+        }
+        if (onLockScreen != null) LockScreenRow(lockScreen, onLockScreen)
+        if (!allowed && (reminder || weekly || lockScreen)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.notifications_denied), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                 TextButton({
@@ -279,12 +296,11 @@ fun NotificationsCard(reminder: Boolean, weekly: Boolean, onReminder: (Boolean) 
 }
 
 @Composable
-fun InfoFieldsCard(disabled: Set<InfoField>, deezerImages: Boolean, onDeezerImages: (Boolean) -> Unit, onOpen: () -> Unit) {
+fun InfoFieldsCard(disabled: Set<InfoField>, onOpen: () -> Unit) {
     AppCard {
         SectionTitle(stringResource(R.string.info_settings), stringResource(R.string.info_settings_sub))
         val total = InfoField.entries.size
         LinkRow(stringResource(R.string.info_configure), stringResource(R.string.info_settings_value, total - disabled.size, total), onOpen)
-        SwitchRow(stringResource(R.string.deezer_images), stringResource(R.string.deezer_images_sub), deezerImages, onChange = onDeezerImages)
     }
 }
 

@@ -20,5 +20,5 @@
 <li>Streaks page with calendar, record, forecasts, badges and an optional reminder; weekly report on Sundays</li>
 <li>Light mode, choose your time ranges, back up and restore settings</li>
 </ul>
-<p>No own server, no tracking, no Google services. The app only talks to the official Last.fm API and, for song infos and artist pictures, the public Deezer API over HTTPS – every other host is blocked. API key and session are stored encrypted in the Android Keystore.</p>
+<p>No own server, no tracking, no Google services. The app only talks to the official Last.fm API and, for song infos and artist pictures, the public Deezer API over HTTPS, and only if switched on, iTunes and MusicBrainz for covers – every other host is blocked. API key and session are stored encrypted in the Android Keystore.</p>
 <p>Requires a free Last.fm API account – the app explains every step on first start. This is not an official Last.fm app.</p>

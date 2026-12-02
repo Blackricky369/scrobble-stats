@@ -1,5 +1,6 @@
 package com.scrobblestats.app.ui.screens
 
+import androidx.compose.material.icons.filled.Share
 import com.scrobblestats.app.ui.components.artKey
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -65,13 +66,23 @@ import com.scrobblestats.app.ui.theme.LocalAccent
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(ui: DetailUi, rangeLabel: String, onBack: () -> Unit, onOpenItem: (RankedItem) -> Unit) {
+fun DetailScreen(
+    ui: DetailUi, rangeLabel: String, onBack: () -> Unit, onOpenItem: (RankedItem) -> Unit,
+    onShare: (() -> Unit)? = null,
+    /** Extra cards (genres of the artist, 1.5). */
+    extra: @Composable () -> Unit = {},
+) {
     Scaffold(
         containerColor = Amoled.Background,
         topBar = {
             TopAppBar(
                 title = { Text(ui.key.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
+                actions = {
+                    if (onShare != null) IconButton(onClick = onShare) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.Share, stringResource(R.string.share), tint = LocalAccent.current)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Amoled.Background, titleContentColor = Amoled.TextPrimary, navigationIconContentColor = Amoled.TextPrimary),
             )
         },
@@ -79,7 +90,7 @@ fun DetailScreen(ui: DetailUi, rangeLabel: String, onBack: () -> Unit, onOpenIte
         Box(Modifier.fillMaxSize().padding(padding)) {
             val d = ui.data
             when {
-                d != null -> DetailContent(d, rangeLabel, onOpenItem)
+                d != null -> DetailContent(d, rangeLabel, onOpenItem, extra)
                 ui.error != null -> EmptyHint(ui.error)
                 else -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = LocalAccent.current)
             }
@@ -88,7 +99,7 @@ fun DetailScreen(ui: DetailUi, rangeLabel: String, onBack: () -> Unit, onOpenIte
 }
 
 @Composable
-private fun DetailContent(d: ItemDetail, rangeLabel: String, onOpenItem: (RankedItem) -> Unit) {
+private fun DetailContent(d: ItemDetail, rangeLabel: String, onOpenItem: (RankedItem) -> Unit, extra: @Composable () -> Unit = {}) {
     val accent = LocalAccent.current
     val uri = LocalUriHandler.current
     ScrollPage {
@@ -124,6 +135,7 @@ private fun DetailContent(d: ItemDetail, rangeLabel: String, onOpenItem: (Ranked
             }
         }
 
+        extra()
         AppCard {
             SectionTitle(stringResource(R.string.detail_history), stringResource(R.string.detail_history_sub, stringResource(d.bucket.labelRes)))
             TimelineChart(d.timeline, d.bucket, emptyText = stringResource(R.string.detail_no_history))

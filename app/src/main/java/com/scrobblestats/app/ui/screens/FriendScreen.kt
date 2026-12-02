@@ -44,7 +44,7 @@ import com.scrobblestats.app.ui.theme.LocalAccent
 /** Read-only view of another user's public Last.fm profile (API only, nothing is stored). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FriendScreen(ui: FriendUi, onPeriod: (Period) -> Unit, onBack: () -> Unit) {
+fun FriendScreen(ui: FriendUi, onPeriod: (Period) -> Unit, onBack: () -> Unit, showCompat: Boolean = true, onShareCompat: ((com.scrobblestats.app.domain.Compatibility) -> Unit)? = null) {
     val accent = LocalAccent.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val stats = ui.stats[ui.period]
@@ -80,7 +80,7 @@ fun FriendScreen(ui: FriendUi, onPeriod: (Period) -> Unit, onBack: () -> Unit) {
                         OverviewScreen(
                             username = ui.username, profile = ui.profile, nowPlaying = null, period = ui.period, custom = null,
                             stats = stats, onOpenItem = null, onOpenReview = null, showTimeline = false, showSourceNote = false,
-                            extra = { com.scrobblestats.app.ui.components.CompatibilityCard(ui.compat, ui.compatLoading, ui.profile?.name ?: ui.username, ui.compatTooFew) },
+                            extra = if (showCompat) { { com.scrobblestats.app.ui.components.CompatibilityCard(ui.compat, ui.compatLoading, ui.profile?.name ?: ui.username, ui.compatTooFew, onShareCompat) } } else null,
                         )
                     }
                     1 -> ScrollPage {

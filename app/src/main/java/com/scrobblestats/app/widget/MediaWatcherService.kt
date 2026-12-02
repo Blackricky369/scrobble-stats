@@ -155,6 +155,13 @@ class MediaWatcherService : NotificationListenerService() {
     @Volatile private var seen: Set<String> = emptySet()
     private var seenJob: Job? = null
     private var sessionJob: Job? = null
+    private var lockJob: Job? = null
+    /** Cover from the shown session (file URI) and the track it belongs to. */
+    private var artFor: String? = null
+    private var artUri: String? = null
+    private var artJob: Job? = null
+    private var lastSkipped: String? = null
+    private val noMetaLogged = HashMap<String, Long>()
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> attach(list.orEmpty()) }
 
@@ -175,6 +182,8 @@ class MediaWatcherService : NotificationListenerService() {
         }
         seenJob?.cancel()
         seenJob = scope.launch { settings.seenPlayers.collect { stored -> seen = stored } }
+        lockJob?.cancel()
+        lockJob = scope.launch { settings.lockScreen.collect { runCatching { NowPlayingNotifier.update(applicationContext) } } }
         // Last.fm session connected again (e.g. after "disconnect" + new login): start over like
         // switching the live mode off and on – fresh media callbacks, "now playing", send the queue.
         sessionJob?.cancel()
@@ -197,6 +206,7 @@ class MediaWatcherService : NotificationListenerService() {
         settingsJob?.cancel()
         seenJob?.cancel()
         sessionJob?.cancel()
+        lockJob?.cancel()
         // Finish running plays: a track that already reached its threshold is still scrobbled.
         val now = System.currentTimeMillis()
         trackers.values.forEach { handle(it.update(null, false, -1, now)) }
@@ -204,6 +214,7 @@ class MediaWatcherService : NotificationListenerService() {
         detachAll()
         LiveMedia.set(null)
         publish()
+        NowPlayingNotifier.cancel(this)
         ErrorLog.info("live", "live mode disconnected")
     }
 
@@ -271,10 +282,29 @@ class MediaWatcherService : NotificationListenerService() {
         }
         LiveMedia.controller = shown
         val meta = shown?.let { metaOf(it) }
+        val artKey = if (shown != null && meta != null) "${shown.packageName}|${meta.artist}|${meta.track}" else null
+        if (artKey != artFor) { artFor = artKey; artUri = null; artJob?.cancel() }
+        if (artKey != null && artUri == null && artJob?.isActive != true) {
+            // the player's own cover: local, no internet – saved once per track
+            SessionArt.bitmapOf(shown?.metadata)?.let { bmp ->
+                artJob = scope.launch {
+                    val uri = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        // kept for "Recent" & co. under the names as played and as auto-corrected
+                        val m = meta!!
+                        val c = ScrobbleRules.correct(m)
+                        val keys = (com.scrobblestats.app.data.PlayerArtStore.keysFor(m.artist, m.album, m.track) +
+                            com.scrobblestats.app.data.PlayerArtStore.keysFor(c.artist, c.album, c.track)).distinctBy { it.id }
+                        (application as ScrobbleStatsApp).container.playerArt.save(bmp, keys)
+                        SessionArt.save(applicationContext, artKey, bmp)
+                    }
+                    if (artFor == artKey && uri != null) { artUri = uri; evaluate() }
+                }
+            }
+        }
         val live = if (shown != null && meta != null) {
             val actions = shown.playbackState?.actions ?: 0L
             LivePlayback(
-                NowPlaying(meta.track, meta.artist, meta.album.ifBlank { null }, null),
+                NowPlaying(meta.track, meta.artist, meta.album.ifBlank { null }, artUri),
                 shown.packageName,
                 playing = shown === playing,
                 canPrevious = actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L || actions == 0L,
@@ -302,7 +332,32 @@ class MediaWatcherService : NotificationListenerService() {
                 seen = seen + pkg
                 scope.launch { runCatching { settings.markPlayerSeen(pkg) } }
             }
-            if (!scrobbleOn || pkg !in allowed) { trackers.remove(token); return@forEach }
+            if (!scrobbleOn || pkg !in allowed) {
+                trackers.remove(token)
+                // diagnosis: scrobbling is on, but this player is not allowed – once per track
+                if (scrobbleOn && isPlaying && raw != null && pkg != packageName) {
+                    val k = "$pkg|${raw.artist}|${raw.track}"
+                    if (k != lastSkipped) {
+                        lastSkipped = k
+                        scope.launch(Dispatchers.IO) {
+                            (application as ScrobbleStatsApp).container.scrobbles.log(raw.artist, raw.track, pkg,
+                                com.scrobblestats.app.scrobble.LogStatus.SKIPPED, com.scrobblestats.app.scrobble.LogReason.PLAYER_NOT_ALLOWED)
+                        }
+                    }
+                }
+                return@forEach
+            }
+            // diagnosis: an allowed player plays, but tells nothing about the track
+            if (isPlaying && raw == null && pkg != packageName && (noMetaLogged[pkg] ?: 0L) < now - 30 * 60_000L) {
+                noMetaLogged[pkg] = now
+                val title = c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+                scope.launch(Dispatchers.IO) {
+                    (application as ScrobbleStatsApp).container.scrobbles.log(
+                        "?", title.ifBlank { "?" }, pkg,
+                        com.scrobblestats.app.scrobble.LogStatus.SKIPPED, com.scrobblestats.app.scrobble.LogReason.NO_METADATA,
+                    )
+                }
+            }
             val m = raw?.let { if (autoCorrect) ScrobbleRules.correct(it) else it }
             val tracker = trackers.getOrPut(token) { PlaybackTracker(pkg) }
             handle(tracker.update(m, isPlaying, c.playbackState?.position ?: -1, now))
@@ -331,11 +386,16 @@ class MediaWatcherService : NotificationListenerService() {
                                 }
                             } else ErrorLog.info("scrobble", "duplicate, not queued: ${e.meta.artist} – ${e.meta.track}")
                         }
-                        is PlaybackTracker.Event.NotCounted -> ErrorLog.info(
+                        is PlaybackTracker.Event.NotCounted -> container.scrobbles.log(
+                            e.meta.artist, e.meta.track, e.player,
+                            com.scrobblestats.app.scrobble.LogStatus.SKIPPED,
+                            if (e.thresholdMs == null) com.scrobblestats.app.scrobble.LogReason.TRACK_TOO_SHORT else com.scrobblestats.app.scrobble.LogReason.NOT_LONG_ENOUGH,
+                            "${e.playedMs / 1000}" + (e.thresholdMs?.let { "/${it / 1000}" } ?: ""),
+                        ).also { ErrorLog.info(
                             "scrobble",
                             "not counted: ${e.meta.artist} – ${e.meta.track} (played ${e.playedMs / 1000} s" +
                                 (e.thresholdMs?.let { ", needed ${it / 1000} s)" } ?: ", track ≤ 30 s)"),
-                        )
+                        ) }
                     }
                 } catch (t: Throwable) {
                     if (t is kotlinx.coroutines.CancellationException) throw t
@@ -364,6 +424,7 @@ class MediaWatcherService : NotificationListenerService() {
         pending = scope.launch {
             delay(600)
             runCatching { WidgetUpdater.update(applicationContext, fetch = false) }
+            runCatching { NowPlayingNotifier.update(applicationContext) }
         }
     }
 }

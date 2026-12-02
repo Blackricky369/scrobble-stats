@@ -20,5 +20,5 @@
 <li>Serien-Seite mit Kalender, Rekord, Prognosen, Abzeichen und optionaler Erinnerung; Wochenbericht am Sonntag</li>
 <li>Heller Modus, wählbare Zeiträume, Einstellungen sichern und wiederherstellen</li>
 </ul>
-<p>Kein eigener Server, kein Tracking, keine Google-Dienste. Die App spricht nur per HTTPS mit der offiziellen Last.fm-API und für Song-Infos und Künstlerbilder mit der öffentlichen Deezer-API – alle anderen Adressen sind gesperrt. API-Key und Session werden verschlüsselt im Android-Keystore gespeichert.</p>
+<p>Kein eigener Server, kein Tracking, keine Google-Dienste. Die App spricht nur per HTTPS mit der offiziellen Last.fm-API, für Song-Infos und Künstlerbilder mit der öffentlichen Deezer-API und nur wenn eingeschaltet mit iTunes und MusicBrainz (Cover) – alle anderen Adressen sind gesperrt. API-Key und Session werden verschlüsselt im Android-Keystore gespeichert.</p>
 <p>Benötigt einen kostenlosen Last.fm-API-Zugang – die App erklärt beim ersten Start jeden Schritt. Dies ist keine offizielle Last.fm-App.</p>

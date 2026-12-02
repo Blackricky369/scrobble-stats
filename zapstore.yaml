@@ -35,7 +35,8 @@ description: |
   - Song infos from Deezer and Last.fm plus an on-device analysis of the preview (loudness, peak, bass, lowest tone)
 
   English and German, screen reader support, AMOLED black or light theme with 8 accent colours.
-  No Google services, no tracking, no own server – only Last.fm and Deezer are contacted.
+  No Google services, no tracking, no own server – only Last.fm and Deezer are contacted
+  (plus iTunes and MusicBrainz for covers, if you switch them on).
   Works on stock Android 13+ and GrapheneOS. Not an official Last.fm app.
 license: MIT
 website: https://github.com/Blackricky369/scrobble-stats

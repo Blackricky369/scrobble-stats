@@ -193,7 +193,7 @@
     <string name="session_secret_missing">API secret missing</string>
     <string name="session_confirm_in_browser">Confirm in the browser and come back.</string>
     <string name="settings_privacy">Privacy</string>
-    <string name="settings_privacy_text">Completely serverless and free of Google Play Services: no analytics, no Firebase. API key, secret and session key are encrypted with AES-256-GCM in the Android Keystore. The app only connects via HTTPS to Last.fm (API and images) and Deezer (song infos, covers, previews) – every other host is blocked. Errors are only logged locally.</string>
+    <string name="settings_privacy_text">Completely serverless and free of Google Play Services: no analytics, no Firebase. API key, secret and session key are encrypted with AES-256-GCM in the Android Keystore. The app only connects via HTTPS to Last.fm (API and images), Deezer (song infos, covers, previews) and – only if you switch them on – iTunes and MusicBrainz/Cover Art Archive (covers). Every other host is blocked. Errors are only logged locally.</string>
     <string name="logout_button">Sign out &amp; delete local data</string>
     <string name="logout_confirm">Really sign out? All locally stored scrobbles and the scrobble queue are deleted. Settings such as player apps, song infos and appearance stay.</string>
     <string name="logout">Sign out</string>
@@ -446,7 +446,7 @@
     <string name="artist_streaks_sub">Most days in a row with the same artist</string>
     <string name="artist_streak_running">running</string>
     <string name="reminder_toggle">Evening reminder</string>
-    <string name="reminder_toggle_sub">At 8 pm, if you have not listened to anything yet and your streak would end.</string>
+    <string name="reminder_toggle_sub">At 8 pm – only when you have not listened yet today and your streak would end. Otherwise it stays quiet.</string>
     <string name="reminder_title">Your streak is in danger</string>
     <string name="reports_channel_name">Reports &amp; reminders</string>
     <string name="report_title">Your week in music</string>
@@ -456,7 +456,7 @@
     <string name="report_new_artists">%1$s new artists</string>
     <string name="report_active_days">Active on %1$d of 7 days</string>
     <string name="weekly_toggle">Weekly report</string>
-    <string name="weekly_toggle_sub">Notification on Sunday evening with your week in numbers.</string>
+    <string name="weekly_toggle_sub">Sunday at 6 pm: last week in numbers.</string>
     <string name="notifications_title">Notifications</string>
     <string name="notifications_denied">Notifications are blocked for this app.</string>
     <string name="notifications_allow">Allow</string>
@@ -578,7 +578,7 @@
     <string name="setup_guide_title">Step 1: Get a free API account</string>
     <string name="setup_guide_sub">Once, takes about 2 minutes. Already have an API key and shared secret? Go straight to step 2.</string>
     <string name="setup_guide_1">Open the Last.fm form “Create API account” and sign in with your Last.fm account:</string>
-    <string name="setup_guide_2">Fill it in: “Contact email” = your email, “Application name” = e.g. Scrobble Stats. “Application description” and “Application homepage” may stay empty. As “Callback URL” enter this (long-press to copy):</string>
+    <string name="setup_guide_2">Fill it in: “Contact email” = your email, “Application name” = e.g. Scrobble Stats. Leave “Callback URL” EMPTY – the login works without it (entering an address there makes it fail). “Application description” and “Application homepage” may stay empty, too.</string>
     <string name="setup_guide_3">Tap “Submit”. Last.fm now shows “API key” and “Shared secret” – both are 32 characters long and belong together. Copy them (long-press) into the fields below.</string>
     <string name="setup_guide_4">Already have an API application? You can find key and secret here at any time (tap the application name):</string>
     <string name="setup_guide_5">Choose below how to sign in. Web login: Last.fm opens in the browser, tap “Yes, allow access” there and return to the app. Mobile login: enter your Last.fm password directly. The app can scrobble right away.</string>

@@ -37,7 +37,12 @@ class HostAllowlist(private val suffixes: List<String> = ALLOWED) : Interceptor 
     }
 
     companion object {
-        val ALLOWED = listOf("last.fm", "audioscrobbler.com", "deezer.com", "dzcdn.net")
+        val ALLOWED = listOf(
+            "last.fm", "audioscrobbler.com", "deezer.com", "dzcdn.net",
+            // optional cover sources (off by default): iTunes search + Apple's image CDN,
+            // MusicBrainz + Cover Art Archive (images are served from archive.org)
+            "itunes.apple.com", "mzstatic.com", "musicbrainz.org", "coverartarchive.org", "archive.org",
+        )
 
         /**
          * Last.fm's image CDN: lastfm.freetls.fastly.net, since 2026 lastfm-img.freetls.fastly.net
@@ -53,18 +58,26 @@ class HostAllowlist(private val suffixes: List<String> = ALLOWED) : Interceptor 
 }
 
 /**
- * Last.fm is moving its images to a new CDN host: an image not yet there answers 404 on one host
- * and loads fine on the other (same path, same bytes). Retry once on the other Last.fm host.
+ * Last.fm serves its images from two hosts (lastfm-img.freetls.fastly.net, new since Nov. 2026,
+ * and lastfm.freetls.fastly.net). An image missing on one host (404) or a host that fails (error
+ * status, no connection) is fetched once from the other one – same path, same bytes.
  */
 class LastFmImageFallback : Interceptor {
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
         val request = chain.request()
-        val response = chain.proceed(request)
-        if (response.code != 404) return response
-        val other = alternateHost(request.url.host) ?: return response
+        val other = alternateHost(request.url.host)
+        val response = try {
+            chain.proceed(request)
+        } catch (e: IOException) {
+            if (other == null) throw e
+            return chain.proceed(request.withHost(other))
+        }
+        if (other == null || !shouldRetry(response.code)) return response
         response.close()
-        return chain.proceed(request.newBuilder().url(request.url.newBuilder().host(other).build()).build())
+        return chain.proceed(request.withHost(other))
     }
+
+    private fun okhttp3.Request.withHost(host: String) = newBuilder().url(url.newBuilder().host(host).build()).build()
 
     companion object {
         const val NEW_HOST = "lastfm-img.freetls.fastly.net"
@@ -74,6 +87,9 @@ class LastFmImageFallback : Interceptor {
             OLD_HOST -> NEW_HOST
             else -> null
         }
+
+        /** Pure – unit tested. Missing image or server trouble – not "not modified" or a redirect. */
+        fun shouldRetry(code: Int) = code == 403 || code == 404 || code == 410 || code >= 500
     }
 }
 
@@ -103,8 +119,18 @@ class AppContainer(context: Context) {
     val exporter = Exporter(database.scrobbleDao())
     val stats = StatsRepository(database.scrobbleDao(), lastFm, settings)
     val tags = TagRepository(database, lastFm)
-    val scrobbles = ScrobbleRepository(settings, lastFm, database, errors::of)
+    val scrobbles = ScrobbleRepository(settings, lastFm, database, errors::of, onCorrected = { a, b ->
+        com.scrobblestats.app.data.PlayerArtStore.keysFor(a.first, a.second, a.third).zip(com.scrobblestats.app.data.PlayerArtStore.keysFor(b.first, b.second, b.third))
+            .forEach { (from, to) -> playerArt.copy(from, to) }
+    })
     val trackInfo = TrackInfoRepository(database, deezer, lastFm, context.cacheDir)
-    val artwork = com.scrobblestats.app.data.ArtworkRepository(database.infoCacheDao(), deezer, enabled = { settings.deezerImages.first() })
+    val playerArt = com.scrobblestats.app.data.PlayerArtStore(File(context.filesDir, "player_art"))
+    val artwork = com.scrobblestats.app.data.ArtworkRepository(
+        database.infoCacheDao(), deezer, sources = { settings.artSources.first() },
+        itunes = com.scrobblestats.app.data.remote.ItunesClient(okHttp),
+        musicBrainz = com.scrobblestats.app.data.remote.MusicBrainzClient(okHttp),
+        playerArt = playerArt,
+    )
+    val insights = com.scrobblestats.app.data.InsightsRepository(database, stats, tags, settings)
     val storage = StorageManager(context, database, trackInfo, scrobbles, okHttp)
 }

@@ -1,8 +1,70 @@
-# Übergabe – Stand 30.11.2026 (Version 1.4.1 – Release)
+# Übergabe – Stand 02.12.2026 (Version 1.5.0 in Arbeit, noch NICHT veröffentlicht)
 
 Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Datei.
 
-## Wo wir stehen
+## 1.5.0 (versionCode 8) – Stand
+
+- Arbeits-Branch `claude/wizardly-gauss-p0kuvo` (von `main` nach 1.4.1). **Veröffentlicht wird erst, wenn der Nutzer es ausdrücklich sagt.**
+- Nutzer wollte keine Zwischen-APKs, sondern eine komplette Test-APK mit allem.
+- Alles aus Teil A (11 Punkte) und Teil B (Roadmap) ist umgesetzt:
+
+| Bereich | Wo |
+|---|---|
+| Akku nach Update prüfen (Benachrichtigung + Dialog, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) | `widget/LiveExtras.kt` (`BatteryCheck`), `UpdateReceiver`, `MainActivity.onResume` |
+| Widget: einzeilige Texte, Knöpfe in jeder Größe (schmal/breit/hoch), Test `WidgetSizesTest` | `res/layout/widget_scrobbles*.xml`, `WidgetUpdater.WIDGET_SIZES` |
+| Beide Last.fm-Bildhosts, Rückfall bei 404/403/5xx/Verbindungsfehler | `AppContainer.kt` (`LastFmImageFallback`), Live-Test `bothImageHostsWork` |
+| Scrobbeln standardmäßig aus (auch nach Login) | `MainViewModel.finishLogin` |
+| Zeitraum „Dieser Monat“ (Vergleich: gleiche Tage im Vormonat), einmalig sichtbar gemacht | `Period.MONTH`, `StatsRepository.previousWindow`, `SettingsRepository.migrateVisiblePeriods` |
+| Anleitung: Callback-URL leer lassen | `setup_guide_2` |
+| Cover von iTunes / MusicBrainz (beide aus), Player-Cover aus der Medien-Sitzung | `CoverClients.kt`, `ArtworkRepository`, `SessionArt` |
+| Last.fm-Song-Infos, wenn Deezer den Song nicht kennt | `LastFmClient.parseTrackInfo`, `NowPlaying.kt` |
+| Spenden (Bitcoin/Lightning), Sperrbildschirm-Benachrichtigung, abschaltbare Karten/Funktionen | `ui/screens/Settings15.kt`, `NowPlayingNotifier`, `DashCard` |
+| Zeitraumvergleich, Hörsessions, Genre-Entwicklung (+ Untergenres), Künstler-Genres | `InsightsRepository`, `ui/screens/Analyses15.kt` |
+| Jahresrückblick: Aufsteiger, Wiederentdeckt, Genres/Quartale, neu vs. bekannt, Hörzeit aus Songlängen | `InsightsRepository.yearExtras`, `ReviewScreen` |
+| Scrobble-Diagnose mit Status + Grund (Room-Tabelle `scrobble_log`) | `ScrobbleRepository.log`, `ui/screens/Diagnosis.kt` |
+| Verlauf filtern (Datum, Künstler, Album, Häufigkeit) in der Suche | `RecentScreen` (`HistoryFilter`), `ScrobbleDao.filtered*` |
+| Teilen-Karten (Künstler, Genres, Zeitraum, Vergleich, Kompatibilität) | `ui/screens/ShareCards.kt` |
+| Sync/Datenqualität: wie weit die Historie reicht, Verlauf nur ab lückenloser Historie, Hinweise | `SyncStatus.syncedFromUts`, `StatsSnapshot.curveFromUts`, `CoverageNote` |
+| Room v4: `track_length`, `scrobble_log` (Migration 3→4, `MigrationTest.v3ToV4KeepsEverything`); v5: Namen ohne Groß-/Kleinschreibung (Migration 4→5) | `data/local/Database.kt` |
+
+### Nach Test-APK „1.5.0 komplett“ (Rückmeldung des Nutzers: „scheint sonst alles zu passen“)
+
+| Problem | Ursache → Lösung | Wo |
+|---|---|---|
+| „Zuletzt“: keine Cover bei Songs, die es nur auf YouTube Music gibt („Läuft gerade“ hatte sie) | „Läuft gerade“ nutzt das Cover aus der Medien-Sitzung, „Zuletzt“ nur Last.fm/Deezer/iTunes/MB – die kennen solche Songs nicht → Player-Cover wird dauerhaft gespeichert (`filesDir/player_art`, 300 px, max. 4000, Schlüssel Song + Album, Original- und korrigierte Namen, folgt Last.fm-Korrekturen) und überall zuerst genutzt. Gilt für Songs, die **ab jetzt** mit Live-Modus laufen. | `data/PlayerArtStore.kt`, `ArtworkRepository.local`, `Artwork` in `Common.kt`, `MediaWatcherService` |
+| Abend-Erinnerung / Wochenbericht kamen nicht | Periodische WorkManager-Jobs (24 h / 7 Tage) drifteten und wurden von Doze stundenlang verschoben; der Wochenbericht wertete montags die neue, leere Woche aus; die Erinnerung brauchte die komplette Historie → Wecker (`AlarmManager.setAndAllowWhileIdle`) um 20 Uhr bzw. Sonntag 18 Uhr startet einen einmaligen Job und stellt den nächsten Wecker; nach Neustart/Update/Zeitzonenwechsel neu gestellt (`RECEIVE_BOOT_COMPLETED`); Bericht immer über die Woche, die am Sonntag endete; Serie aus den lokalen Tagen; Knöpfe „Erinnerung/Wochenbericht testen“; Einträge im Protokoll („report“) | `data/ReportWorkers.kt` (`Reports`, `ReportAlarmReceiver`), `NotificationsCard` |
+| Diagnose: „Player nicht erkannt“ fehlte | Freigegebener Player spielt ohne Titel/Künstler → Eintrag `NO_METADATA` (höchstens alle 30 min pro App) | `MediaWatcherService`, `LogReason.NO_METADATA` |
+| Store-Bilder | neu erzeugt (10 Stück EN + DE), Bild 6 = Zeitraumvergleich, Bild 8 = Genre-Entwicklung | `ScreenshotTest.store*`, `fastlane/…/phoneScreenshots`, `assets/zapstore` |
+
+### Nach Test-APK „Cover/Erinnerung“ (Rückmeldung: nur noch ein Fehler)
+
+| Problem | Ursache → Lösung | Wo |
+|---|---|---|
+| Künstler doppelt gezählt („Maphra“ 5 + „MAPHRA“ 5 in der Blasen-Karte) | Eigene Scrobbles wurden in der Schreibweise des Players gespeichert, der Sync fügte Last.fms Schreibweise als **zweite Zeile** hinzu (Unique-Index unterschied Groß-/Kleinschreibung) → Room **v5**: `artist`/`album`/`track` mit `COLLATE NOCASE` (Gruppierung, Unique-Index, Suche ohne Groß-/Kleinschreibung), Migration 4→5 entfernt vorhandene Doppel (gleiche Sekunde, gleiche Namen ohne Groß-/Kleinschreibung, auch Umlaute; die spätere = synchronisierte Zeile bleibt, Cover wird übernommen); jede Sync-Seite gleicht ab und übernimmt Last.fms Schreibweise (`ScrobbleDedup.reconcile`) | `data/local/ScrobbleDedup.kt`, `Database.kt` (`MIGRATION_4_5`), `SyncEngine.store`, Tests `ScrobbleDedupTest`, `MigrationTest.v4ToV5RemovesCaseDuplicates` |
+
+Rückmeldung zur Test-APK mit diesem Fix: „scheint alles zu funktionieren“. Einzelne Cover laden nicht (nur sehr wenige Songs, Nutzer vermutet einen nachvollziehbaren Grund) – bei Bedarf Song + Screenshot erfragen und im Protokoll nach „blocked host“/Ladefehlern schauen.
+
+Hinweis für den Nutzer: Die Abend-Erinnerung meldet sich absichtlich **nur**, wenn heute noch nichts gehört wurde und eine Serie läuft.
+
+### Nächste Schritte
+1. Nutzer testet die neue Test-APK (YouTube-Music-Cover in „Zuletzt“, Erinnerung/Wochenbericht testen, iTunes-Cover einschalten).
+2. **Erst wenn der Nutzer es ausdrücklich sagt:** Release nach `docs/ENTWICKLUNG.md` (frische Kopie, `--no-build-cache`,
+   zweite Kopie ohne Schlüssel, `apksigcopier compare`), PR nach `main` mit Merge-Commit, GitHub-Release `v1.5.0`
+   (`ScrobbleStats-1.5.0.apk`, Target = Release-Branch), Zapstore (`zsp`, Nutzer erlaubt es ausdrücklich), F-Droid-Quelle
+   (`scrobble-stats-fdroid`, Schlüssel aus `PRIVAT-GEHEIM/fdroid-repo`, `fdroid update` + `fdroid lint`).
+3. Changelog `fastlane/metadata/android/*/changelogs/8.txt` vor dem Release noch einmal mit dem Nutzer abstimmen (max. 500 Zeichen).
+
+### Bauumgebung (Erkenntnisse 1.5)
+- Maven Central drosselt stark (429). Hilfreich: `~/.gradle/gradle.properties` mit
+  `systemProp.org.gradle.internal.repository.max.retries=25`, `systemProp.org.gradle.internal.repository.initial.backoff=6000`,
+  `org.gradle.parallel=false` und Gradle in einer Schleife wiederholen.
+- Die Robolectric-Laufzeit `org.robolectric:nativeruntime-dist-compat:1.0.20` (165 MB) kam nie durch. Sie wurde vom Google-Spiegel
+  `maven-central.storage-download.googleapis.com` geladen (SHA-1 = Maven Central) und nach `~/.m2` gelegt. **Nur lokal** steht in
+  `settings.gradle.kts` dafür `mavenLocal { content { includeModule(...) } }` (Kommentar „TEMP-LOCAL“) – **nie committen**,
+  den Release aus einer frischen Kopie bauen.
+- `itunes.apple.com` antwortet aus der Cloud-Umgebung mit 403 (vom Handy aus normal) – die Treffer-Logik ist mit Unit-Tests abgedeckt.
+
+## Stand 1.4.1 (veröffentlicht)
 
 - **1.4.0 ist veröffentlicht**: Tag `v1.4.0` = Commit `1155478be4107c68d199e3b0ef00173df5556bd8` (per Merge-Commit in `main`),
   GitHub-Release mit `ScrobbleStats-1.4.0.apk` (SHA-256 `6c361bcf…22239`), Zapstore versionCode 6 (zsp 2.1.0).

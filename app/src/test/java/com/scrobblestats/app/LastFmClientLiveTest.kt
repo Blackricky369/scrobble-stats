@@ -74,6 +74,28 @@ class LastFmClientLiveTest {
         }
     }
 
+    /** Both Last.fm image hosts are allowed and serve images; the fallback finds an image on either. */
+    @Test fun bothImageHostsWork() = runBlocking {
+        val url = client.topAlbums(key, user, "overall", 20).items.firstNotNullOfOrNull { it.imageUrl }
+            ?: client.recentTracks(key, user, limit = 50).tracks.firstNotNullOfOrNull { it.imageUrl }
+            ?: return@runBlocking
+        val path = url.toHttpUrl().encodedPath
+        val plain = OkHttpClient.Builder().addInterceptor(HostAllowlist()).build()
+        val codes = listOf(LastFmImageFallback.NEW_HOST, LastFmImageFallback.OLD_HOST).associateWith { host ->
+            plain.newCall(okhttp3.Request.Builder().url("https://$host$path").build()).execute().use { it.code }
+        }
+        println("image $path per host: $codes")
+        assertTrue("no Last.fm image host answers", codes.values.any { it == 200 })
+        // with the fallback every host gives the picture
+        val withFallback = OkHttpClient.Builder().addInterceptor(HostAllowlist()).addInterceptor(LastFmImageFallback()).build()
+        listOf(LastFmImageFallback.NEW_HOST, LastFmImageFallback.OLD_HOST).forEach { host ->
+            withFallback.newCall(okhttp3.Request.Builder().url("https://$host$path").build()).execute().use { res ->
+                assertEquals("via $host", 200, res.code)
+                assertTrue(res.header("Content-Type").orEmpty().startsWith("image/"))
+            }
+        }
+    }
+
     @Test fun unknownUserGivesError() = runBlocking {
         try {
             client.userInfo(key, "this-user-should-not-exist-xyz-123456")

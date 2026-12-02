@@ -1,5 +1,6 @@
 package com.scrobblestats.app.ui.components
 
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -99,10 +100,13 @@ private fun LegendDot(c: Color) {
 
 /** "Your genre profile vs. the average listener" with percentages. */
 @Composable
-fun GenreCard(ui: GenreUi?, periodLabel: String, onScope: (AverageScope) -> Unit) {
+fun GenreCard(ui: GenreUi?, periodLabel: String, onScope: (AverageScope) -> Unit, onShare: ((GenreProfile) -> Unit)? = null) {
     val accent = LocalAccent.current
     AppCard {
-        SectionTitle(stringResource(R.string.genre_title), stringResource(R.string.genre_sub, periodLabel))
+        val mineForShare = ui?.mine?.takeIf { it.artistsUsed > 0 }
+        SectionTitle(stringResource(R.string.genre_title), stringResource(R.string.genre_sub, periodLabel), trailing = if (onShare != null && mineForShare != null) {
+            { androidx.compose.material3.IconButton({ onShare(mineForShare) }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Share, stringResource(R.string.share), tint = accent) } }
+        } else null)
         val country = ui?.country?.let { localizedCountry(it) }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOfNotNull(AverageScope.WORLD to stringResource(R.string.genre_world), country?.let { AverageScope.COUNTRY to it }).forEach { (scope, label) ->
@@ -177,10 +181,12 @@ private fun GenreRow(g: Genre, me: Double, avg: Double?, highlighted: Boolean) {
 
 /** Taste match with another user (friend profile). */
 @Composable
-fun CompatibilityCard(c: Compatibility?, loading: Boolean, friendName: String, tooFew: Boolean = false) {
+fun CompatibilityCard(c: Compatibility?, loading: Boolean, friendName: String, tooFew: Boolean = false, onShare: ((Compatibility) -> Unit)? = null) {
     val accent = LocalAccent.current
     AppCard {
-        SectionTitle(stringResource(R.string.compat_title), stringResource(R.string.compat_sub, friendName))
+        SectionTitle(stringResource(R.string.compat_title), stringResource(R.string.compat_sub, friendName), trailing = if (onShare != null && c != null) {
+            { androidx.compose.material3.IconButton({ onShare(c) }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Share, stringResource(R.string.share), tint = accent) } }
+        } else null)
         when {
             c != null -> {
                 val verdict = stringResource(

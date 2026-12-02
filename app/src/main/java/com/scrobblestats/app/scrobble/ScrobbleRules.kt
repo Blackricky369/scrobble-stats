@@ -73,7 +73,7 @@ class PlaybackTracker(private val player: String) {
         /** The track has been played long enough. [startedAtSec] is the scrobble timestamp. */
         data class Scrobble(val meta: TrackMeta, val startedAtSec: Long, val player: String) : Event
         /** A track was left before its threshold (for the log only). */
-        data class NotCounted(val meta: TrackMeta, val playedMs: Long, val thresholdMs: Long?) : Event
+        data class NotCounted(val meta: TrackMeta, val playedMs: Long, val thresholdMs: Long?, val player: String = "") : Event
     }
 
     private var meta: TrackMeta? = null
@@ -112,7 +112,7 @@ class PlaybackTracker(private val player: String) {
         if (!same || restarted) {
             check(nowMs)?.let { events += it }
             pause(nowMs)
-            meta?.let { old -> if (!scrobbled && playedMs >= 5_000) events += Event.NotCounted(old, playedMs, ScrobbleRules.thresholdMs(old.durationMs)) }
+            meta?.let { old -> if (!scrobbled && playedMs >= 5_000) events += Event.NotCounted(old, playedMs, ScrobbleRules.thresholdMs(old.durationMs), player) }
             meta = newMeta
             startedAtSec = nowMs / 1000
             playedMs = 0

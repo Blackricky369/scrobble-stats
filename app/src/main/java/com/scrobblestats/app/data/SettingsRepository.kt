@@ -29,6 +29,25 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
+/** Which services may deliver pictures. */
+data class ArtSources(val deezer: Boolean, val itunes: Boolean, val musicBrainz: Boolean) {
+    val any: Boolean get() = deezer || itunes || musicBrainz
+}
+
+/** Cards that can be switched off one by one (settings → cards). */
+enum class DashCard(val labelRes: Int) {
+    REVIEW(com.scrobblestats.app.R.string.card_review),
+    STREAKS(com.scrobblestats.app.R.string.card_streaks),
+    TOP_ARTISTS(com.scrobblestats.app.R.string.section_top_artists),
+    TIMELINE(com.scrobblestats.app.R.string.section_timeline),
+    DISTRIBUTION(com.scrobblestats.app.R.string.section_distribution),
+    TAG_CLOUD(com.scrobblestats.app.R.string.section_tag_cloud),
+    GENRE_RADAR(com.scrobblestats.app.R.string.card_genre_radar),
+    HOURS(com.scrobblestats.app.R.string.section_hours),
+    WEEKDAYS(com.scrobblestats.app.R.string.section_weekdays),
+    TOP_ALBUMS(com.scrobblestats.app.R.string.section_top_albums),
+}
+
 data class SyncMarkers(val newestUts: Long, val oldestUts: Long, val fullHistory: Boolean, val lastSyncMs: Long)
 
 class SettingsRepository(private val context: Context) {
@@ -62,6 +81,14 @@ class SettingsRepository(private val context: Context) {
         val LAST_PLAYER = stringPreferencesKey("last_control_player")
         val DEEZER_IMAGES = booleanPreferencesKey("deezer_images")
         val IMAGES_REPAIRED = booleanPreferencesKey("images_repaired_v1")
+        val PERIODS_V15 = booleanPreferencesKey("periods_migrated_1_5")
+        val ITUNES_COVERS = booleanPreferencesKey("itunes_covers")
+        val MUSICBRAINZ_COVERS = booleanPreferencesKey("musicbrainz_covers")
+        val LOCK_SCREEN = booleanPreferencesKey("lock_screen_now_playing")
+        val HIDDEN_CARDS = stringSetPreferencesKey("hidden_cards")
+        val ON_THIS_DAY = booleanPreferencesKey("on_this_day")
+        val GENRE_DATA = booleanPreferencesKey("genre_data")
+        val FRIENDS_ON = booleanPreferencesKey("friends_enabled")
     }
 
     private val data: Flow<Preferences> = context.dataStore.data
@@ -116,6 +143,41 @@ class SettingsRepository(private val context: Context) {
     val weeklyReport: Flow<Boolean> = data.map { it[K.WEEKLY_REPORT] ?: false }.distinctUntilChanged()
 
     val friends: Flow<List<SavedFriend>> = data.map { decodeFriends(it[K.FRIENDS]) }.distinctUntilChanged()
+
+    // ------------------------------------------------------------------ 1.5: optional sources & features
+
+    /** Covers from Apple's iTunes search (off by default – an extra service). */
+    val itunesCovers: Flow<Boolean> = data.map { it[K.ITUNES_COVERS] ?: false }.distinctUntilChanged()
+    /** Covers from MusicBrainz / Cover Art Archive (off by default – an extra service). */
+    val musicBrainzCovers: Flow<Boolean> = data.map { it[K.MUSICBRAINZ_COVERS] ?: false }.distinctUntilChanged()
+    /** All picture sources at once, for the artwork lookup. */
+    val artSources: Flow<ArtSources> = data.map { p ->
+        ArtSources(p[K.DEEZER_IMAGES] ?: true, p[K.ITUNES_COVERS] ?: false, p[K.MUSICBRAINZ_COVERS] ?: false)
+    }.distinctUntilChanged()
+    /** Notification with "now playing" and controls on the lock screen (needs live mode). */
+    val lockScreen: Flow<Boolean> = data.map { it[K.LOCK_SCREEN] ?: false }.distinctUntilChanged()
+    /** Cards the user switched off (overview, analysis, recent). */
+    val hiddenCards: Flow<Set<DashCard>> = data.map { p ->
+        p[K.HIDDEN_CARDS].orEmpty().mapNotNull { runCatching { DashCard.valueOf(it) }.getOrNull() }.toSet()
+    }.distinctUntilChanged()
+    val onThisDay: Flow<Boolean> = data.map { it[K.ON_THIS_DAY] ?: true }.distinctUntilChanged()
+    /** Artist tags from Last.fm (tag cloud, genre radar, compatibility, genres in the review). */
+    val genreData: Flow<Boolean> = data.map { it[K.GENRE_DATA] ?: true }.distinctUntilChanged()
+    /** Other users' profiles and the taste compatibility. */
+    val friendsEnabled: Flow<Boolean> = data.map { it[K.FRIENDS_ON] ?: true }.distinctUntilChanged()
+
+    suspend fun setItunesCovers(on: Boolean) { context.dataStore.edit { it[K.ITUNES_COVERS] = on } }
+    suspend fun setMusicBrainzCovers(on: Boolean) { context.dataStore.edit { it[K.MUSICBRAINZ_COVERS] = on } }
+    suspend fun setLockScreen(on: Boolean) { context.dataStore.edit { it[K.LOCK_SCREEN] = on } }
+    suspend fun setOnThisDay(on: Boolean) { context.dataStore.edit { it[K.ON_THIS_DAY] = on } }
+    suspend fun setGenreData(on: Boolean) { context.dataStore.edit { it[K.GENRE_DATA] = on } }
+    suspend fun setFriendsEnabled(on: Boolean) { context.dataStore.edit { it[K.FRIENDS_ON] = on } }
+    suspend fun setCardVisible(card: DashCard, visible: Boolean) {
+        context.dataStore.edit { p ->
+            val cur = p[K.HIDDEN_CARDS].orEmpty()
+            p[K.HIDDEN_CARDS] = if (visible) cur - card.name else cur + card.name
+        }
+    }
 
     suspend fun currentCredentials(): Credentials? = credentials.first()
     suspend fun currentMarkers(): SyncMarkers = markers.first()
@@ -181,6 +243,15 @@ class SettingsRepository(private val context: Context) {
     suspend fun setLightMode(light: Boolean) {
         context.dataStore.edit { it[K.LIGHT_MODE] = light }
         context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit { putBoolean("light_mode", light) }
+    }
+
+    /** Periods new in 1.5 ("this month") become visible once, also for users who picked their periods before. */
+    suspend fun migrateVisiblePeriods() {
+        context.dataStore.edit { p ->
+            if (p[K.PERIODS_V15] == true) return@edit
+            p[K.VISIBLE_PERIODS]?.let { cur -> p[K.VISIBLE_PERIODS] = cur + Period.ADDED_IN_1_5.map { it.name } }
+            p[K.PERIODS_V15] = true
+        }
     }
 
     suspend fun setVisiblePeriods(periods: Set<Period>) {
@@ -302,6 +373,13 @@ class SettingsRepository(private val context: Context) {
             p[K.DEEZER_IMAGES]?.let { put("deezerImages", JsonPrimitive(it)) }
             p[K.WEEKLY_REPORT]?.let { put("weeklyReport", JsonPrimitive(it)) }
             p[K.FRIENDS]?.let { put("friends", kotlinx.serialization.json.Json.parseToJsonElement(it)) }
+            p[K.ITUNES_COVERS]?.let { put("itunesCovers", JsonPrimitive(it)) }
+            p[K.MUSICBRAINZ_COVERS]?.let { put("musicBrainzCovers", JsonPrimitive(it)) }
+            p[K.LOCK_SCREEN]?.let { put("lockScreen", JsonPrimitive(it)) }
+            set(K.HIDDEN_CARDS)?.let { put("hiddenCards", it) }
+            p[K.ON_THIS_DAY]?.let { put("onThisDay", JsonPrimitive(it)) }
+            p[K.GENRE_DATA]?.let { put("genreData", JsonPrimitive(it)) }
+            p[K.FRIENDS_ON]?.let { put("friendsEnabled", JsonPrimitive(it)) }
         }
         return JsonObject(map)
     }
@@ -335,6 +413,13 @@ class SettingsRepository(private val context: Context) {
             bool("deezerImages", K.DEEZER_IMAGES)
             bool("weeklyReport", K.WEEKLY_REPORT)
             (json["friends"] as? JsonArray)?.let { p[K.FRIENDS] = encodeFriends(decodeFriends(it.toString())); n++ }
+            bool("itunesCovers", K.ITUNES_COVERS)
+            bool("musicBrainzCovers", K.MUSICBRAINZ_COVERS)
+            bool("lockScreen", K.LOCK_SCREEN)
+            strings("hiddenCards", K.HIDDEN_CARDS) { v -> DashCard.entries.any { it.name == v } }
+            bool("onThisDay", K.ON_THIS_DAY)
+            bool("genreData", K.GENRE_DATA)
+            bool("friendsEnabled", K.FRIENDS_ON)
         }
         mirrorLightMode()
         return n
@@ -351,8 +436,11 @@ class SettingsRepository(private val context: Context) {
      */
     suspend fun logout() {
         context.dataStore.edit { p ->
-            val keepBool = listOf(K.LIGHT_MODE, K.AUTO_SYNC, K.AUTO_CORRECT, K.STREAK_REMINDER, K.WEEKLY_REPORT, K.DEEZER_IMAGES).mapNotNull { k -> p[k]?.let { kotlin.Pair(k, it) } }
-            val keepSets = listOf(K.VISIBLE_PERIODS, K.PLAYERS_ALLOWED, K.PLAYERS_SEEN, K.CONTROL_BLOCKED, K.INFO_DISABLED).mapNotNull { k -> p[k]?.let { kotlin.Pair(k, it) } }
+            val keepBool = listOf(
+                K.LIGHT_MODE, K.AUTO_SYNC, K.AUTO_CORRECT, K.STREAK_REMINDER, K.WEEKLY_REPORT, K.DEEZER_IMAGES,
+                K.ITUNES_COVERS, K.MUSICBRAINZ_COVERS, K.LOCK_SCREEN, K.ON_THIS_DAY, K.GENRE_DATA, K.FRIENDS_ON, K.PERIODS_V15,
+            ).mapNotNull { k -> p[k]?.let { kotlin.Pair(k, it) } }
+            val keepSets = listOf(K.VISIBLE_PERIODS, K.PLAYERS_ALLOWED, K.PLAYERS_SEEN, K.CONTROL_BLOCKED, K.INFO_DISABLED, K.HIDDEN_CARDS).mapNotNull { k -> p[k]?.let { kotlin.Pair(k, it) } }
             val accent = p[K.ACCENT]
             val interval = p[K.SYNC_INTERVAL_H]
             val lastPlayer = p[K.LAST_PLAYER]

@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget with two rows or more: media controls get their own row -->
+<!-- Two rows or more: the control bar is laid out first (fixed height at the bottom), the texts get
+     whatever space is left and are single-line – so the buttons always stay reachable. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
-    android:gravity="center_vertical"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingStart="10dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="4dp">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
@@ -24,8 +28,11 @@
 
             <TextView
                 android:id="@+id/widget_label"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:singleLine="true"
                 android:text="@string/now_playing_label"
                 android:textAllCaps="true"
                 android:textColor="#00A8FF"
@@ -38,9 +45,10 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:text="@string/app_name"
                 android:textColor="#F2F2F5"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -49,14 +57,16 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#9A9AA8"
-                android:textSize="13sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/widget_count_box"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="8dp"
             android:gravity="end"
             android:orientation="vertical">
 
@@ -64,23 +74,29 @@
                 android:id="@+id/widget_count"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#00A8FF"
-                android:textSize="24sp"
+                android:textSize="22sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/widget_count_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxWidth="72dp"
+                android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#9A9AA8"
                 android:textSize="11sp" />
         </LinearLayout>
 
         <ImageView
             android:id="@+id/widget_refresh"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_marginStart="4dp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginStart="2dp"
             android:contentDescription="@string/widget_refresh"
             android:padding="8dp"
             android:src="@drawable/ic_refresh" />
@@ -89,33 +105,32 @@
     <LinearLayout
         android:id="@+id/widget_controls"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_height="40dp"
         android:gravity="center"
         android:orientation="horizontal">
 
-        <ImageView
-            android:id="@+id/widget_prev"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:contentDescription="@string/ctl_previous"
-            android:padding="10dp"
-            android:src="@drawable/ic_skip_previous" />
+            <ImageView
+                android:id="@+id/widget_prev"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:contentDescription="@string/ctl_previous"
+                android:padding="8dp"
+                android:src="@drawable/ic_skip_previous" />
 
-        <ImageView
-            android:id="@+id/widget_play"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:contentDescription="@string/ctl_play_pause"
-            android:padding="10dp"
-            android:src="@drawable/ic_play" />
+            <ImageView
+                android:id="@+id/widget_play"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:contentDescription="@string/ctl_play_pause"
+                android:padding="8dp"
+                android:src="@drawable/ic_play" />
 
-        <ImageView
-            android:id="@+id/widget_next"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:contentDescription="@string/ctl_next"
-            android:padding="10dp"
-            android:src="@drawable/ic_skip_next" />
+            <ImageView
+                android:id="@+id/widget_next"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:contentDescription="@string/ctl_next"
+                android:padding="8dp"
+                android:src="@drawable/ic_skip_next" />
     </LinearLayout>
 </LinearLayout>

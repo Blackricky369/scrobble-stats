@@ -5,6 +5,7 @@ import com.scrobblestats.app.R
 /** Time ranges offered in the filter chip row. */
 enum class Period(val labelRes: Int, val days: Int?, val apiPeriod: String?) {
     D7(R.string.period_7d, 7, "7day"),
+    MONTH(R.string.period_month, null, null), // current calendar month – weekly chart endpoints / local history
     D30(R.string.period_30d, 30, "1month"),
     D60(R.string.period_60d, 60, null),      // weekly chart endpoints / local history
     M3(R.string.period_3m, 90, "3month"),
@@ -15,7 +16,15 @@ enum class Period(val labelRes: Int, val days: Int?, val apiPeriod: String?) {
     CUSTOM(R.string.period_custom, null, null);
 
     /** Inclusive start of the period in unix seconds (0 for all time). Not used for CUSTOM. */
-    fun fromUts(nowSec: Long): Long = days?.let { nowSec - it * 86_400L } ?: 0L
+    fun fromUts(nowSec: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long = when {
+        this == MONTH -> java.time.Instant.ofEpochSecond(nowSec).atZone(zone).toLocalDate().withDayOfMonth(1).atStartOfDay(zone).toEpochSecond()
+        else -> days?.let { nowSec - it * 86_400L } ?: 0L
+    }
+
+    /** Periods added in later versions – shown once even if the user picked visible periods before. */
+    companion object {
+        val ADDED_IN_1_5 = setOf(MONTH)
+    }
 }
 
 /** A concrete window [fromUts, toUts) in unix seconds. */
@@ -111,6 +120,8 @@ data class StatsSnapshot(
     val weekday: IntArray,    // 0 = Monday .. 6 = Sunday
     val rhythmFromLocal: Boolean,
     val generatedAt: Long = System.currentTimeMillis(),
+    /** API data: the curve and rhythm only use local history from this time on (null = whole range). */
+    val curveFromUts: Long? = null,
 ) {
     val period: Period get() = range.period
 }
@@ -126,6 +137,8 @@ data class SyncStatus(
     val fullHistory: Boolean = false,
     val lastSyncMs: Long = 0,
     val error: String? = null,
+    /** How far back the gap-free local history reaches (null = nothing yet). */
+    val syncedFromUts: Long? = null,
 ) {
     val progress: Float
         get() = if (remoteTotal <= 0) 0f else (localCount.toFloat() / remoteTotal).coerceIn(0f, 1f)
@@ -192,6 +205,8 @@ data class YearReview(
     val topNewArtist: String?,
     val months: IntArray,          // 0 = January
     val topGenres: List<String>,
+    /** 1.5: genres, climbers, rediscoveries, listening time, completeness. */
+    val extras: YearExtras? = null,
 )
 
 /** Eight broad genres for the radar chart; fine-grained Last.fm tags are mapped onto them. */
@@ -280,6 +295,8 @@ enum class InfoField(val group: InfoGroup, val labelRes: Int, val needsTrackDeta
     YOUR_PLAYS(InfoGroup.LASTFM, R.string.info_your_plays),
     FIRST_LISTEN(InfoGroup.LASTFM, R.string.info_first_listen),
     LISTENERS(InfoGroup.LASTFM, R.string.info_listeners),
+    GLOBAL_PLAYS(InfoGroup.LASTFM, R.string.info_global_plays),
+    ABOUT(InfoGroup.LASTFM, R.string.info_about),
 }
 
 data class DeezerTrack(
@@ -324,6 +341,15 @@ data class LastFmTrackInfo(
     val userPlaycount: Long?,
     val listeners: Long?,
     val loved: Boolean?,
+    // 1.5: everything else track.getInfo knows – shown in full when Deezer does not know the song
+    val durationSec: Int? = null,
+    val globalPlaycount: Long? = null,
+    val album: String? = null,
+    val albumArtist: String? = null,
+    val imageUrl: String? = null,
+    val summary: String? = null,
+    val published: String? = null,
+    val url: String? = null,
 )
 
 /** Everything loaded for the expandable info block under "now playing". */

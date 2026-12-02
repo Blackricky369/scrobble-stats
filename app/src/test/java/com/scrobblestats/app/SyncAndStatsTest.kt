@@ -71,7 +71,8 @@ class SyncAndStatsTest {
             if (p != Period.ALL && hasEarlierData) {
                 val prev = s.kpis.previous
                 assertNotNull("prev $p", prev)
-                assertEquals("prev $p", dao.countBetween(s.range.fromUts - s.range.lengthSec, s.range.fromUts), prev!!.scrobbles)
+                val (pf, pt) = stats.previousWindow(s.range) // "this month": same days of the previous month
+                assertEquals("prev $p", dao.countBetween(pf, pt), prev!!.scrobbles)
             } else {
                 assertTrue("no comparison for $p", s.kpis.previous == null && s.topArtists.none { it.isNew || it.prevRank != null })
             }

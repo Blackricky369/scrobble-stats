@@ -8,6 +8,7 @@ import com.scrobblestats.app.data.local.AppDatabase
 import com.scrobblestats.app.data.local.ArtistTagEntity
 import com.scrobblestats.app.data.local.InfoCacheEntity
 import com.scrobblestats.app.data.local.QueuedScrobble
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,6 +51,85 @@ class MigrationTest {
             db.execSQL("INSERT INTO tag_fetch VALUES ('Seether', 1700000000000)")
             db.version = 2
         }
+    }
+
+    /** Schema of version 1.4 (database version 3): v2 plus queue, info cache and two indices. */
+    private fun createV3(file: File, scrobbles: Int) {
+        createV2(file, scrobbles)
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("CREATE TABLE IF NOT EXISTS `scrobble_queue` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uts` INTEGER NOT NULL, `artist` TEXT NOT NULL, `track` TEXT NOT NULL, `album` TEXT NOT NULL, `albumArtist` TEXT NOT NULL, `durationSec` INTEGER NOT NULL, `player` TEXT NOT NULL, `status` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, `lastError` TEXT, `createdAt` INTEGER NOT NULL)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobble_queue_uts` ON `scrobble_queue` (`uts`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `info_cache` (`source` TEXT NOT NULL, `key` TEXT NOT NULL, `json` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`source`, `key`))")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobbles_artist_track` ON `scrobbles` (`artist`, `track`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobbles_artist_album` ON `scrobbles` (`artist`, `album`)")
+            db.execSQL("INSERT INTO scrobble_queue (uts, artist, track, album, albumArtist, durationSec, player, status, attempts, lastError, createdAt) VALUES (5, 'A', 'T', '', '', 200, 'p', 0, 0, NULL, 1)")
+            db.execSQL("INSERT INTO info_cache VALUES ('deezer', 'a', '{}', 1)")
+            db.version = 3
+        }
+    }
+
+    /** Schema of the 1.5 test versions (database version 4): v3 plus track lengths and the scrobble diagnosis. */
+    private fun createV4(file: File, scrobbles: Int) {
+        createV3(file, scrobbles)
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("CREATE TABLE IF NOT EXISTS `track_length` (`artistKey` TEXT NOT NULL, `trackKey` TEXT NOT NULL, `seconds` INTEGER NOT NULL, `source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`artistKey`, `trackKey`))")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `scrobble_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `at` INTEGER NOT NULL, `artist` TEXT NOT NULL, `track` TEXT NOT NULL, `player` TEXT NOT NULL, `status` TEXT NOT NULL, `reason` TEXT NOT NULL, `detail` TEXT)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobble_log_at` ON `scrobble_log` (`at`)")
+            // own scrobbles in the player's spelling (with cover) …
+            db.execSQL("INSERT INTO scrobbles (uts, artist, album, track, imageUrl) VALUES (1800000000, 'MAPHRA', 'X', 'LIED', 'http://cover')")
+            db.execSQL("INSERT INTO scrobbles (uts, artist, album, track, imageUrl) VALUES (1800000500, 'DIE ÄRZTE', '', 'Schrei nach Liebe', NULL)")
+            // … and later synced from Last.fm in its spelling (without cover)
+            db.execSQL("INSERT INTO scrobbles (uts, artist, album, track, imageUrl) VALUES (1800000000, 'Maphra', 'X', 'Lied', NULL)")
+            db.execSQL("INSERT INTO scrobbles (uts, artist, album, track, imageUrl) VALUES (1800000500, 'Die Ärzte', '', 'Schrei nach Liebe', NULL)")
+            // a different play of the same song stays
+            db.execSQL("INSERT INTO scrobbles (uts, artist, album, track, imageUrl) VALUES (1800000300, 'Maphra', 'X', 'Lied', NULL)")
+            db.execSQL("INSERT INTO scrobble_log (at, artist, track, player, status, reason) VALUES (1, 'A', 'T', 'p', 'SENT', 'OK')")
+            db.version = 4
+        }
+    }
+
+    @Test fun v4ToV5RemovesCaseDuplicates() = runBlocking {
+        val file = fresh("migration-v4.db")
+        createV4(file, 300)
+        val room = open(file)
+        val dao = room.scrobbleDao()
+        assertEquals(303L, dao.count())
+        val maphra = dao.atTimes(listOf(1800000000L)).single()
+        assertEquals("Maphra", maphra.artist)   // the synced (later) spelling stays …
+        assertEquals("Lied", maphra.track)
+        assertEquals("http://cover", maphra.imageUrl) // … and gets the cover of the removed copy
+        assertEquals("Die Ärzte", dao.atTimes(listOf(1800000500L)).single().artist)
+        // grouping and lookups ignore case from now on
+        val top = dao.topArtists(0, Long.MAX_VALUE, 10)
+        assertEquals(2L, top.single { it.name.equals("maphra", true) }.plays)
+        assertEquals(3L, dao.distinctArtistsTotal()) // Seether, Maphra, Die Ärzte
+        // the unique index now catches different spellings of the same play
+        assertEquals(listOf(-1L), dao.insertAll(listOf(com.scrobblestats.app.data.local.ScrobbleEntity(uts = 1800000000, artist = "MAPHRA", album = "X", track = "LIED", imageUrl = null))))
+        assertEquals(303L, dao.count())
+        assertEquals(1, room.queueDao().count())
+        assertEquals(1, room.tagDao().tagsFor(listOf("Seether")).size)
+        assertEquals(1, room.scrobbleLogDao().observe(10).first().size)
+        room.close()
+        open(file).apply { assertEquals(303L, scrobbleDao().count()); close() }
+        Unit
+    }
+
+    @Test fun v3ToV4KeepsEverything() = runBlocking {
+        val file = fresh("migration-v3.db")
+        createV3(file, 1200)
+        val room = open(file)
+        assertEquals(1200L, room.scrobbleDao().count())
+        assertEquals(1, room.queueDao().count())
+        assertEquals(1, room.infoCacheDao().count())
+        assertEquals(1, room.tagDao().tagsFor(listOf("Seether")).size)
+        // new tables work
+        room.trackLengthDao().put(com.scrobblestats.app.data.local.TrackLengthEntity("seether", "fine again 3", 263, "deezer", 1))
+        assertEquals(263, room.trackLengthDao().get("seether", "fine again 3")?.seconds)
+        assertEquals(1, room.trackLengthDao().forRange(0, Long.MAX_VALUE).size)
+        room.scrobbleLogDao().insert(com.scrobblestats.app.data.local.ScrobbleLogEntry(at = 1, artist = "A", track = "T", player = "p", status = "SENT", reason = "OK"))
+        room.close()
+        open(file).apply { assertEquals(1200L, scrobbleDao().count()); close() }
+        Unit
     }
 
     private fun open(file: File) = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath)

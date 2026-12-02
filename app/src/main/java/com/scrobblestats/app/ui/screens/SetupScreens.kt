@@ -75,6 +75,7 @@ import com.scrobblestats.app.ui.components.AppCard
 import com.scrobblestats.app.ui.components.Equalizer
 import com.scrobblestats.app.ui.components.SectionTitle
 import com.scrobblestats.app.ui.components.fmt
+import com.scrobblestats.app.ui.components.pct0
 import com.scrobblestats.app.ui.theme.Amoled
 import com.scrobblestats.app.ui.theme.LocalAccent
 import java.text.DateFormat
@@ -266,13 +267,6 @@ private fun ApiKeyGuide() {
                                 0 -> TextButton({ runCatching { uri.openUri(CREATE_URL) } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                                     Text("last.fm/api/account/create ↗", color = color, fontWeight = FontWeight.SemiBold)
                                 }
-                                1 -> androidx.compose.foundation.text.selection.SelectionContainer {
-                                    Text(
-                                        "scrobblestats://auth", color = Amoled.TextPrimary, fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).background(Amoled.CardRaised).padding(horizontal = 8.dp, vertical = 4.dp),
-                                    )
-                                }
                                 3 -> TextButton({ runCatching { uri.openUri(ACCOUNTS_URL) } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                                     Text("last.fm/api/accounts ↗", color = color, fontWeight = FontWeight.SemiBold)
                                 }
@@ -337,6 +331,11 @@ fun SettingsScreen(
             InfoRow(stringResource(R.string.settings_account), username)
             InfoRow(stringResource(R.string.settings_local_scrobbles), sync.localCount.fmt() + if (sync.remoteTotal > 0) " / ${sync.remoteTotal.fmt()}" else "")
             InfoRow(stringResource(R.string.settings_full_history), stringResource(if (sync.fullHistory) R.string.yes else R.string.loading_ellipsis))
+            sync.syncedFromUts?.let { InfoRow(stringResource(R.string.settings_history_from), com.scrobblestats.app.ui.components.formatDate(it, "dMMMyyyy")) }
+            if (!sync.fullHistory) {
+                if (sync.remoteTotal > 0) InfoRow(stringResource(R.string.settings_history_progress), sync.progress.toDouble().pct0())
+                Text(stringResource(R.string.settings_history_incomplete), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
+            }
             InfoRow(
                 stringResource(R.string.settings_last_sync),
                 if (sync.lastSyncMs > 0) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(sync.lastSyncMs)) else "–",
@@ -482,6 +481,7 @@ fun SettingsScreen(
             stringResource(R.string.about_footer, BuildConfig.VERSION_NAME), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
+        Box(Modifier.align(Alignment.CenterHorizontally)) { DonateRow() }
         Spacer(Modifier.height(16.dp))
     }
 }
