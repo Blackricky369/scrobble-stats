@@ -18,7 +18,7 @@ app/src/main/java/com/scrobblestats/app/
   MainActivity.kt / MainViewModel.kt   Navigation, Zustand, Overlays (Detail, Rückblick, Freunde)
   data/remote/LastFmClient.kt          Alle Last.fm-Aufrufe inkl. track.scrobble/love/updateNowPlaying, globales Rate-Limit
   data/remote/DeezerClient.kt          Deezer: Suche, Track/Album/Künstler, Hörprobe (eigenes Rate-Limit)
-  data/local/Database.kt               Room v4: Scrobbles, Tag-Cache, Warteschlange, Info-Cache, Songlängen, Scrobble-Protokoll; Migrationen 1→2→3→4
+  data/local/Database.kt               Room v5: Scrobbles (Namen COLLATE NOCASE), Tag-Cache, Warteschlange, Info-Cache, Songlängen, Scrobble-Protokoll; Migrationen 1→…→5
   data/InsightsRepository.kt           1.5: Zeitraumvergleich, Hörsessions, Genre-Entwicklung, Hörzeit, Jahresrückblick-Extras, Datenabdeckung
   data/remote/CoverClients.kt          1.5: iTunes- und MusicBrainz/Cover-Art-Archive-Cover (optional)
   data/SyncEngine.kt                   Sync: vorwärts + paralleler, fortsetzbarer Backfill (8 Zeitfenster)

@@ -1,6 +1,8 @@
 package com.scrobblestats.app.data
 
+import com.scrobblestats.app.ErrorLog
 import com.scrobblestats.app.data.local.ScrobbleDao
+import com.scrobblestats.app.data.local.ScrobbleDedup
 import com.scrobblestats.app.data.local.ScrobbleEntity
 import com.scrobblestats.app.data.remote.LastFmClient
 import com.scrobblestats.app.data.remote.LastFmException
@@ -143,11 +145,16 @@ class SyncEngine(
             ScrobbleEntity(uts = it.uts!!, artist = it.artist, album = it.album, track = it.track, imageUrl = it.imageUrl)
         }
         if (entities.isNotEmpty()) {
-            val ids = dao.insertAll(entities)
-            // already known (IGNORE → -1): add the cover if the stored copy has none
-            entities.zip(ids).forEach { (e, id) ->
-                if (id == -1L && !e.imageUrl.isNullOrBlank()) dao.fillImage(e.uts, e.artist, e.track, e.imageUrl)
-            }
+            dao.insertAll(entities)
+            // Own scrobbles may be stored in the player's spelling ("MAPHRA" vs. Last.fm's "Maphra"):
+            // keep one row per play in Last.fm's spelling, and add the cover if the stored copy has none.
+            runCatching {
+                val plan = ScrobbleDedup.reconcile(entities, entities.map { it.uts }.distinct().chunked(500).flatMap { dao.atTimes(it) })
+                if (!plan.isEmpty) {
+                    if (plan.deleteIds.isNotEmpty()) dao.deleteIds(plan.deleteIds)
+                    plan.rewrites.forEach { dao.rewrite(it.id, it.artist, it.album, it.track, it.imageUrl) }
+                }
+            }.onFailure { ErrorLog.log("sync", "reconcile failed", it) }
         }
         _status.update { it.copy(localCount = dao.count()) }
     }

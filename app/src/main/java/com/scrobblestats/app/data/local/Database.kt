@@ -1,6 +1,7 @@
 package com.scrobblestats.app.data.local
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -29,9 +30,10 @@ import kotlinx.coroutines.flow.Flow
 data class ScrobbleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val uts: Long,
-    val artist: String,
-    val album: String,
-    val track: String,
+    // v5: names compare case-insensitively ("MAPHRA" = "Maphra") – grouping, unique index, lookups
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val artist: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val album: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val track: String,
     val imageUrl: String?,
 )
 
@@ -209,6 +211,16 @@ interface ScrobbleDao {
            AND EXISTS (SELECT 1 FROM scrobbles s WHERE s.artist = scrobbles.artist AND s.album = scrobbles.album AND s.imageUrl != '')"""
     )
     suspend fun fillImagesFromAlbums(since: Long): Int
+
+    /** All scrobbles at these times – to reconcile synced Last.fm entries with own scrobbles. */
+    @Query("SELECT * FROM scrobbles WHERE uts IN (:times)")
+    suspend fun atTimes(times: List<Long>): List<ScrobbleEntity>
+
+    @Query("UPDATE scrobbles SET artist = :artist, album = :album, track = :track, imageUrl = :imageUrl WHERE id = :id")
+    suspend fun rewrite(id: Long, artist: String, album: String, track: String, imageUrl: String?): Int
+
+    @Query("DELETE FROM scrobbles WHERE id IN (:ids)")
+    suspend fun deleteIds(ids: List<Long>): Int
 
     @Query("SELECT MIN(uts) FROM scrobbles WHERE uts >= :since AND (imageUrl IS NULL OR imageUrl = '')")
     suspend fun oldestWithoutImage(since: Long): Long?
@@ -529,7 +541,7 @@ interface TagDao {
         ScrobbleEntity::class, ArtistTagEntity::class, TagFetchEntity::class, QueuedScrobble::class, InfoCacheEntity::class,
         TrackLengthEntity::class, ScrobbleLogEntry::class,
     ],
-    version = 4, exportSchema = false,
+    version = 5, exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun scrobbleDao(): ScrobbleDao
@@ -582,7 +594,48 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        /**
+         * v4 → v5 (1.5): artist, album and track compare case-insensitively. Own scrobbles were stored with the
+         * player's spelling ("MAPHRA"), the sync added Last.fm's ("Maphra") as a second row → counted twice.
+         * Removes those duplicates (same time, same names ignoring case; the later = synced row stays) and
+         * rebuilds the table with NOCASE columns, so the unique index catches them from now on.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val rows = ArrayList<ScrobbleEntity>()
+                db.query(
+                    "SELECT id, uts, artist, album, track, imageUrl FROM scrobbles " +
+                        "WHERE uts IN (SELECT uts FROM scrobbles GROUP BY uts HAVING COUNT(*) > 1)"
+                ).use { c ->
+                    while (c.moveToNext()) rows += ScrobbleEntity(
+                        c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), if (c.isNull(5)) null else c.getString(5)
+                    )
+                }
+                val plan = ScrobbleDedup.cleanup(rows)
+                plan.deleteIds.chunked(500).forEach { ids -> db.execSQL("DELETE FROM scrobbles WHERE id IN (${ids.joinToString(",")})") }
+                plan.rewrites.forEach { r ->
+                    db.execSQL("UPDATE scrobbles SET imageUrl = ? WHERE id = ?", arrayOf<Any?>(r.imageUrl, r.id))
+                }
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `scrobbles_new` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uts` INTEGER NOT NULL, " +
+                        "`artist` TEXT NOT NULL COLLATE NOCASE, `album` TEXT NOT NULL COLLATE NOCASE, `track` TEXT NOT NULL COLLATE NOCASE, `imageUrl` TEXT)"
+                )
+                // OR IGNORE + newest first: anything the cleanup missed keeps the later (synced) row
+                db.execSQL(
+                    "INSERT OR IGNORE INTO scrobbles_new (id, uts, artist, album, track, imageUrl) " +
+                        "SELECT id, uts, artist, album, track, imageUrl FROM scrobbles ORDER BY id DESC"
+                )
+                db.execSQL("DROP TABLE scrobbles")
+                db.execSQL("ALTER TABLE scrobbles_new RENAME TO scrobbles")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_scrobbles_uts_artist_track` ON `scrobbles` (`uts`, `artist`, `track`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobbles_artist` ON `scrobbles` (`artist`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobbles_uts` ON `scrobbles` (`uts`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobbles_artist_track` ON `scrobbles` (`artist`, `track`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobbles_artist_album` ON `scrobbles` (`artist`, `album`)")
+            }
+        }
+
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         /**
          * No destructive fallback: an unknown schema must never silently wipe the history.

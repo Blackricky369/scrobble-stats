@@ -25,7 +25,7 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
 | Verlauf filtern (Datum, Künstler, Album, Häufigkeit) in der Suche | `RecentScreen` (`HistoryFilter`), `ScrobbleDao.filtered*` |
 | Teilen-Karten (Künstler, Genres, Zeitraum, Vergleich, Kompatibilität) | `ui/screens/ShareCards.kt` |
 | Sync/Datenqualität: wie weit die Historie reicht, Verlauf nur ab lückenloser Historie, Hinweise | `SyncStatus.syncedFromUts`, `StatsSnapshot.curveFromUts`, `CoverageNote` |
-| Room v4: `track_length`, `scrobble_log` (Migration 3→4, `MigrationTest.v3ToV4KeepsEverything`) | `data/local/Database.kt` |
+| Room v4: `track_length`, `scrobble_log` (Migration 3→4, `MigrationTest.v3ToV4KeepsEverything`); v5: Namen ohne Groß-/Kleinschreibung (Migration 4→5) | `data/local/Database.kt` |
 
 ### Nach Test-APK „1.5.0 komplett“ (Rückmeldung des Nutzers: „scheint sonst alles zu passen“)
 
@@ -35,6 +35,12 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
 | Abend-Erinnerung / Wochenbericht kamen nicht | Periodische WorkManager-Jobs (24 h / 7 Tage) drifteten und wurden von Doze stundenlang verschoben; der Wochenbericht wertete montags die neue, leere Woche aus; die Erinnerung brauchte die komplette Historie → Wecker (`AlarmManager.setAndAllowWhileIdle`) um 20 Uhr bzw. Sonntag 18 Uhr startet einen einmaligen Job und stellt den nächsten Wecker; nach Neustart/Update/Zeitzonenwechsel neu gestellt (`RECEIVE_BOOT_COMPLETED`); Bericht immer über die Woche, die am Sonntag endete; Serie aus den lokalen Tagen; Knöpfe „Erinnerung/Wochenbericht testen“; Einträge im Protokoll („report“) | `data/ReportWorkers.kt` (`Reports`, `ReportAlarmReceiver`), `NotificationsCard` |
 | Diagnose: „Player nicht erkannt“ fehlte | Freigegebener Player spielt ohne Titel/Künstler → Eintrag `NO_METADATA` (höchstens alle 30 min pro App) | `MediaWatcherService`, `LogReason.NO_METADATA` |
 | Store-Bilder | neu erzeugt (10 Stück EN + DE), Bild 6 = Zeitraumvergleich, Bild 8 = Genre-Entwicklung | `ScreenshotTest.store*`, `fastlane/…/phoneScreenshots`, `assets/zapstore` |
+
+### Nach Test-APK „Cover/Erinnerung“ (Rückmeldung: nur noch ein Fehler)
+
+| Problem | Ursache → Lösung | Wo |
+|---|---|---|
+| Künstler doppelt gezählt („Maphra“ 5 + „MAPHRA“ 5 in der Blasen-Karte) | Eigene Scrobbles wurden in der Schreibweise des Players gespeichert, der Sync fügte Last.fms Schreibweise als **zweite Zeile** hinzu (Unique-Index unterschied Groß-/Kleinschreibung) → Room **v5**: `artist`/`album`/`track` mit `COLLATE NOCASE` (Gruppierung, Unique-Index, Suche ohne Groß-/Kleinschreibung), Migration 4→5 entfernt vorhandene Doppel (gleiche Sekunde, gleiche Namen ohne Groß-/Kleinschreibung, auch Umlaute; die spätere = synchronisierte Zeile bleibt, Cover wird übernommen); jede Sync-Seite gleicht ab und übernimmt Last.fms Schreibweise (`ScrobbleDedup.reconcile`) | `data/local/ScrobbleDedup.kt`, `Database.kt` (`MIGRATION_4_5`), `SyncEngine.store`, Tests `ScrobbleDedupTest`, `MigrationTest.v4ToV5RemovesCaseDuplicates` |
 
 Hinweis für den Nutzer: Die Abend-Erinnerung meldet sich absichtlich **nur**, wenn heute noch nichts gehört wurde und eine Serie läuft.
 
