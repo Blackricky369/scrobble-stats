@@ -264,13 +264,23 @@ private fun RequirementRow(label: String, ok: Boolean, fixLabel: String, onFix: 
 // ---------------------------------------------------------------- notifications, backup, storage
 
 @Composable
-fun NotificationsCard(reminder: Boolean, weekly: Boolean, onReminder: (Boolean) -> Unit, onWeekly: (Boolean) -> Unit, lockScreen: Boolean = false, onLockScreen: ((Boolean) -> Unit)? = null) {
+fun NotificationsCard(
+    reminder: Boolean, weekly: Boolean, onReminder: (Boolean) -> Unit, onWeekly: (Boolean) -> Unit,
+    lockScreen: Boolean = false, onLockScreen: ((Boolean) -> Unit)? = null,
+    onTestReminder: (() -> Unit)? = null, onTestWeekly: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val allowed = rememberOnResume { androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled() }
     AppCard {
         SectionTitle(stringResource(R.string.notifications_title))
         SwitchRow(stringResource(R.string.reminder_toggle), stringResource(R.string.reminder_toggle_sub), reminder, onChange = onReminder)
         SwitchRow(stringResource(R.string.weekly_toggle), stringResource(R.string.weekly_toggle_sub), weekly, onChange = onWeekly)
+        if (onTestReminder != null && onTestWeekly != null && (reminder || weekly)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (reminder) TextButton(onTestReminder) { Text(stringResource(R.string.notif_test_reminder), color = LocalAccent.current) }
+                if (weekly) TextButton(onTestWeekly) { Text(stringResource(R.string.notif_test_weekly), color = LocalAccent.current) }
+            }
+        }
         if (onLockScreen != null) LockScreenRow(lockScreen, onLockScreen)
         if (!allowed && (reminder || weekly || lockScreen)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

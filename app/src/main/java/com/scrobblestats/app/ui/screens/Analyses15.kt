@@ -251,7 +251,7 @@ private fun CompareTable(r: com.scrobblestats.app.domain.PeriodComparison) {
     AppCard {
         SectionTitle(stringResource(R.string.compare_numbers))
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-            Spacer(Modifier.weight(1.3f))
+            Spacer(Modifier.weight(1.6f))
             Text("A", Modifier.weight(1f), color = Amoled.TextSecondary, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             Text("B", Modifier.weight(1f), color = accent, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             Spacer(Modifier.width(70.dp))
@@ -272,7 +272,7 @@ private fun CompareTable(r: com.scrobblestats.app.domain.PeriodComparison) {
 private fun NumRow(label: String, a: String, b: String, bv: Long, av: Long) {
     val accent = LocalAccent.current
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1.3f), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, Modifier.weight(1.6f), color = Amoled.TextSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(a, Modifier.weight(1f), color = Amoled.TextPrimary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Text(b, Modifier.weight(1f), color = Amoled.TextPrimary, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Box(Modifier.width(70.dp), contentAlignment = Alignment.CenterEnd) {

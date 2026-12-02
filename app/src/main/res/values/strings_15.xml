@@ -169,6 +169,11 @@
         <item quantity="one">%1$s session</item>
         <item quantity="other">%1$s sessions</item>
     </plurals>
+    <string name="diag_r_no_metadata">Player not recognised: it plays, but does not say which track (no title / artist in its media session) – nothing can be scrobbled.</string>
+    <string name="notif_test_reminder">Test reminder</string>
+    <string name="notif_test_weekly">Test weekly report</string>
+    <string name="notif_test_sent">Test notification is on its way …</string>
+    <string name="reminder_test_played">Test: you already listened today – your %1$s-day streak is safe, so tonight there would be no reminder.</string>
     <plurals name="artists_count">
         <item quantity="one">%1$s artist</item>
         <item quantity="other">%1$s artists</item>

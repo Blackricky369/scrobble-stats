@@ -169,6 +169,11 @@
         <item quantity="one">%1$s Session</item>
         <item quantity="other">%1$s Sessions</item>
     </plurals>
+    <string name="diag_r_no_metadata">Player nicht erkannt: Er spielt, meldet aber keinen Song (kein Titel / Künstler in seiner Medien-Sitzung) – es kann nichts gescrobbelt werden.</string>
+    <string name="notif_test_reminder">Erinnerung testen</string>
+    <string name="notif_test_weekly">Wochenbericht testen</string>
+    <string name="notif_test_sent">Test-Benachrichtigung ist unterwegs …</string>
+    <string name="reminder_test_played">Test: Du hast heute schon gehört – deine %1$s-Tage-Serie ist sicher, heute Abend käme also keine Erinnerung.</string>
     <plurals name="artists_count">
         <item quantity="one">%1$s Künstler</item>
         <item quantity="other">%1$s Künstler</item>

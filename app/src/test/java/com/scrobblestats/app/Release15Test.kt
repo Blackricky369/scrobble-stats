@@ -263,3 +263,45 @@ class Release15InsightsTest {
         assertEquals(LocalDate.of(2025, 4, 1).atStartOfDay(zone).toEpochSecond(), a.toUts)
     }
 }
+
+/** Notifications and the player cover store (1.5 follow-up). */
+class Release15ReportsTest {
+    @Test fun weeklyReportCoversTheWeekThatEnded() {
+        val sunday = LocalDate.of(2026, 11, 29)
+        assertEquals(LocalDate.of(2026, 11, 23), com.scrobblestats.app.data.Reports.reportWeekStart(sunday))
+        // late on Monday (Doze): still last week, not the new empty one
+        assertEquals(LocalDate.of(2026, 11, 23), com.scrobblestats.app.data.Reports.reportWeekStart(LocalDate.of(2026, 11, 30)))
+        assertEquals(LocalDate.of(2026, 11, 23), com.scrobblestats.app.data.Reports.reportWeekStart(LocalDate.of(2026, 12, 5)))
+    }
+
+    @Test fun currentStreakFromLocalDays() {
+        val today = LocalDate.of(2026, 12, 2)
+        val days = setOf(today.minusDays(1), today.minusDays(2), today.minusDays(3), today.minusDays(5))
+        assertEquals(3, com.scrobblestats.app.data.Reports.currentStreak(days, today))
+        assertEquals(4, com.scrobblestats.app.data.Reports.currentStreak(days + today, today))
+        assertEquals(0, com.scrobblestats.app.data.Reports.currentStreak(setOf(today.minusDays(2)), today))
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
+class PlayerArtStoreTest {
+    @Test fun storesAndFindsPlayerCovers() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val dir = java.io.File(ctx.cacheDir, "player_art_test").apply { deleteRecursively() }
+        val store = com.scrobblestats.app.data.PlayerArtStore(dir)
+        val bmp = android.graphics.Bitmap.createBitmap(600, 600, android.graphics.Bitmap.Config.ARGB_8888)
+        store.save(bmp, com.scrobblestats.app.data.PlayerArtStore.keysFor("YT Artist", "", "Only On YouTube"))
+        // the track key, also found through an album key that carries the track (Recent rows)
+        assertTrue(store.local(com.scrobblestats.app.data.ArtKey.Track("yt artist", "only on youtube")) != null)
+        assertTrue(store.local(com.scrobblestats.app.data.ArtKey.forScrobble("YT Artist", "Some Album", "Only On YouTube")) != null)
+        assertNull(store.local(com.scrobblestats.app.data.ArtKey.Track("YT Artist", "Other")))
+        // Last.fm corrected the name → the cover follows
+        store.copy(com.scrobblestats.app.data.ArtKey.Track("YT Artist", "Only On YouTube"), com.scrobblestats.app.data.ArtKey.Track("YT Artist", "Only on YouTube (Live)"))
+        assertTrue(store.local(com.scrobblestats.app.data.ArtKey.Track("YT Artist", "Only on YouTube (Live)")) != null)
+        // the album key alone works when the player sends an album
+        store.save(bmp, com.scrobblestats.app.data.PlayerArtStore.keysFor("A", "Album", "T"))
+        assertTrue(store.local(com.scrobblestats.app.data.ArtKey.Album("a", "album")) != null)
+        assertTrue(dir.listFiles()!!.all { it.length() in 1..200_000 })
+    }
+}

@@ -37,6 +37,8 @@ class ScrobbleStatsApp : Application(), SingletonImageLoader.Factory {
         appScope.launch {
             val settings = container.settings
             settings.migrateVisiblePeriods()
+            // evening reminder / weekly report: alarms (1.5) instead of the drifting periodic jobs
+            runCatching { Reports.reschedule(this@ScrobbleStatsApp) }
             // 1.5: track lengths already known from the song info cache feed the listening time
             val prefs = getSharedPreferences("ui", MODE_PRIVATE)
             if (!prefs.getBoolean("lengths_imported_v1", false)) {

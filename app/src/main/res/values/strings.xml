@@ -446,7 +446,7 @@
     <string name="artist_streaks_sub">Most days in a row with the same artist</string>
     <string name="artist_streak_running">running</string>
     <string name="reminder_toggle">Evening reminder</string>
-    <string name="reminder_toggle_sub">At 8 pm, if you have not listened to anything yet and your streak would end.</string>
+    <string name="reminder_toggle_sub">At 8 pm – only when you have not listened yet today and your streak would end. Otherwise it stays quiet.</string>
     <string name="reminder_title">Your streak is in danger</string>
     <string name="reports_channel_name">Reports &amp; reminders</string>
     <string name="report_title">Your week in music</string>
@@ -456,7 +456,7 @@
     <string name="report_new_artists">%1$s new artists</string>
     <string name="report_active_days">Active on %1$d of 7 days</string>
     <string name="weekly_toggle">Weekly report</string>
-    <string name="weekly_toggle_sub">Notification on Sunday evening with your week in numbers.</string>
+    <string name="weekly_toggle_sub">Sunday at 6 pm: last week in numbers.</string>
     <string name="notifications_title">Notifications</string>
     <string name="notifications_denied">Notifications are blocked for this app.</string>
     <string name="notifications_allow">Allow</string>

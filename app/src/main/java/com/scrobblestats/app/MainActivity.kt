@@ -616,7 +616,10 @@ private fun MainScaffold(
                                         onGenreData = { vm.setGenreData(it) }, onFriends = { vm.setFriendsEnabled(it) },
                                     )
                                     val lockScreen by vm.lockScreen.collectAsStateWithLifecycle()
-                                    NotificationsCard(reminder, weekly, { vm.setStreakReminder(it) }, { vm.setWeeklyReport(it) }, lockScreen, { vm.setLockScreen(it) })
+                                    NotificationsCard(
+                                        reminder, weekly, { vm.setStreakReminder(it) }, { vm.setWeeklyReport(it) }, lockScreen, { vm.setLockScreen(it) },
+                                        onTestReminder = { vm.testReport(weekly = false) }, onTestWeekly = { vm.testReport(weekly = true) },
+                                    )
                                 },
                                 beforePrivacy = {
                                     BackupCard(

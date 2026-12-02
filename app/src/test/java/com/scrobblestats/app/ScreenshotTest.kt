@@ -125,8 +125,12 @@ class ScreenshotTest {
         streakDetails = repo.streakDetails()
         println("streak details: badges=${streakDetails?.badges} artistStreaks=${streakDetails?.artistStreaks?.take(3)} upcoming=${streakDetails?.upcoming}")
         // 1.5 analyses on the live-synced history
-        compareB = repo.rangeFor(Period.D30)
-        compareA = com.scrobblestats.app.CompareUi.shiftYears(compareB!!, -1, java.time.ZoneId.systemDefault())
+        // two full months with data (the test account is young): last month vs. the one before
+        val z = java.time.ZoneId.systemDefault()
+        val thisMonth = LocalDate.now(z).withDayOfMonth(1)
+        fun month(start: LocalDate) = com.scrobblestats.app.domain.TimeRange(Period.CUSTOM, start.atStartOfDay(z).toEpochSecond(), start.plusMonths(1).atStartOfDay(z).toEpochSecond())
+        compareB = month(thisMonth.minusMonths(1))
+        compareA = month(thisMonth.minusMonths(2))
         comparison = insights.compare(compareA!!, compareB!!, creds, profile, withGenres = true)
         sessions = insights.sessions(repo.rangeFor(Period.M12), 30)
         evolution = insights.genreEvolution(repo.rangeFor(Period.ALL), creds.apiKey)
@@ -374,12 +378,12 @@ class ScreenshotTest {
              else "Recently played,\nwith covers" to "Search your whole history · on this day"
         5 -> if (de) "Tauch ein in\njeden Künstler" to "Verlauf, erstes & letztes Hören, Top-Songs"
              else "Dive into\nevery artist" to "History, first & last play, top tracks"
-        6 -> if (de) "All deine Alben,\nall deine Cover" to "Top-Alben mit Plays"
-             else "All your albums,\nall your covers" to "Top albums with play counts"
+        6 -> if (de) "Vergleiche\nbeliebige Zeiträume" to "Jan–März 2025 vs. 2026 · Ranglisten mit Rangänderung"
+             else "Compare\nany two periods" to "Jan–Mar 2025 vs. 2026 · rankings with rank changes"
         7 -> if (de) "Wie hörst du im\nVergleich zu allen?" to "Dein Genre-Profil vs. Durchschnitt"
              else "How do you compare\nto everyone else?" to "Your genre profile vs. the average listener"
-        8 -> if (de) "Bleib dran –\ndeine Hör-Serien" to "Kalender, Abzeichen, Meilensteine"
-             else "Keep your\nstreak alive" to "Calendar, badges and milestones"
+        8 -> if (de) "Wie sich dein\nGeschmack verändert" to "Genre-Entwicklung, Hörsessions, Untergenres"
+             else "How your\ntaste changes" to "Genre development, listening sessions, sub-genres"
         9 -> if (de) "Dein Jahr\nim Rückblick" to "Durchwischen und teilen"
              else "Your year\nin review" to "Swipe through your year and share it"
         else -> if (de) "In zwei Minuten\nstartklar" to "Schritt-für-Schritt-Anleitung, Deutsch & Englisch"
@@ -390,7 +394,7 @@ class ScreenshotTest {
         ensureData()
         val locale = if (de) Locale.GERMANY else Locale.US
         val (title, sub) = caption(n, de)
-        val accent = when (n) { 2, 9 -> AccentScheme.LASTFM_RED; 7 -> AccentScheme.VIOLET; 8 -> AccentScheme.ORANGE; else -> AccentScheme.NEON_BLUE }
+        val accent = when (n) { 2, 9 -> AccentScheme.LASTFM_RED; 7 -> AccentScheme.VIOLET; 8 -> AccentScheme.ORANGE; 6 -> AccentScheme.EMERALD; else -> AccentScheme.NEON_BLUE }
         showcase("$n", title, sub, accent, locale) {
             when (n) {
                 1 -> Column { PeriodChips(Period.D30, {}, onCustom = {}); OverviewScreen(creds.username, profile, np, Period.D30, null, snapshots[Period.D30], {}, {}, streaks = streaks) }
@@ -398,17 +402,9 @@ class ScreenshotTest {
                 3 -> RankingsScreen(snapshots[Period.D30]) {}
                 4 -> com.scrobblestats.app.ui.screens.RecentScreen(com.scrobblestats.app.ui.screens.RecentUi(recentItems, true, false, onThisDay = onThisDay), {}, {}, {}, {})
                 5 -> DetailScreen(DetailUi(DetailKey(ItemKind.ARTIST, detail!!.name, null), detail), if (de) "30 Tage" else "30 days", {}, {})
-                6 -> Column {
-                    PeriodChips(Period.ALL, {}, onCustom = {})
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        com.scrobblestats.app.ui.components.AppCard {
-                            com.scrobblestats.app.ui.components.SectionTitle(if (de) "Top-Alben" else "Top albums", if (de) "Cover-Raster · Gesamte Zeit" else "Cover grid · All time")
-                            com.scrobblestats.app.ui.components.AlbumGrid(snapshots.getValue(Period.ALL).topAlbums, max = 18)
-                        }
-                    }
-                }
+                6 -> com.scrobblestats.app.ui.screens.CompareScreen(com.scrobblestats.app.CompareUi(compareA, compareB, comparison), {}, { _, _ -> }, {}, {}, {}, {})
                 7 -> Column(Modifier.padding(horizontal = 6.dp)) { com.scrobblestats.app.ui.components.GenreCard(genreUi, if (de) "Gesamte Zeit" else "All time", {}) }
-                8 -> com.scrobblestats.app.ui.screens.StreaksScreen(com.scrobblestats.app.ui.screens.StreaksUi(streakDetails, false), true, {}, {}, {})
+                8 -> com.scrobblestats.app.ui.screens.GenreEvolutionScreen(com.scrobblestats.app.GenreEvoUi(Period.ALL, evolution), {}, {}, {})
                 9 -> ReviewScreen(ReviewUi(listOf(review!!.year), review!!.year, review), {}, {}, {})
                 else -> SetupScreen(SetupState(), { _, _, _, _, _ -> }, language = if (de) AppLanguage.GERMAN else AppLanguage.ENGLISH)
             }

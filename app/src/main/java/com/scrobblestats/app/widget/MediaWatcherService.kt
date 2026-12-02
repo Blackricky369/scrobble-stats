@@ -161,6 +161,7 @@ class MediaWatcherService : NotificationListenerService() {
     private var artUri: String? = null
     private var artJob: Job? = null
     private var lastSkipped: String? = null
+    private val noMetaLogged = HashMap<String, Long>()
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> attach(list.orEmpty()) }
 
@@ -287,7 +288,15 @@ class MediaWatcherService : NotificationListenerService() {
             // the player's own cover: local, no internet – saved once per track
             SessionArt.bitmapOf(shown?.metadata)?.let { bmp ->
                 artJob = scope.launch {
-                    val uri = kotlinx.coroutines.withContext(Dispatchers.IO) { SessionArt.save(applicationContext, artKey, bmp) }
+                    val uri = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        // kept for "Recent" & co. under the names as played and as auto-corrected
+                        val m = meta!!
+                        val c = ScrobbleRules.correct(m)
+                        val keys = (com.scrobblestats.app.data.PlayerArtStore.keysFor(m.artist, m.album, m.track) +
+                            com.scrobblestats.app.data.PlayerArtStore.keysFor(c.artist, c.album, c.track)).distinctBy { it.id }
+                        (application as ScrobbleStatsApp).container.playerArt.save(bmp, keys)
+                        SessionArt.save(applicationContext, artKey, bmp)
+                    }
                     if (artFor == artKey && uri != null) { artUri = uri; evaluate() }
                 }
             }
@@ -337,6 +346,17 @@ class MediaWatcherService : NotificationListenerService() {
                     }
                 }
                 return@forEach
+            }
+            // diagnosis: an allowed player plays, but tells nothing about the track
+            if (isPlaying && raw == null && pkg != packageName && (noMetaLogged[pkg] ?: 0L) < now - 30 * 60_000L) {
+                noMetaLogged[pkg] = now
+                val title = c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+                scope.launch(Dispatchers.IO) {
+                    (application as ScrobbleStatsApp).container.scrobbles.log(
+                        "?", title.ifBlank { "?" }, pkg,
+                        com.scrobblestats.app.scrobble.LogStatus.SKIPPED, com.scrobblestats.app.scrobble.LogReason.NO_METADATA,
+                    )
+                }
             }
             val m = raw?.let { if (autoCorrect) ScrobbleRules.correct(it) else it }
             val tracker = trackers.getOrPut(token) { PlaybackTracker(pkg) }

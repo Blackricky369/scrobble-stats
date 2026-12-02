@@ -25,7 +25,7 @@ enum class LogStatus { SENT, QUEUED, DUPLICATE, REJECTED, SKIPPED }
 enum class LogReason {
     OK, IN_QUEUE, WAITING_NETWORK, NO_SESSION, DAILY_LIMIT,
     NOT_LONG_ENOUGH, TRACK_TOO_SHORT, ALREADY_SCROBBLED, ALREADY_QUEUED,
-    SERVER_REJECTED, TOO_OLD, PLAYER_NOT_ALLOWED,
+    SERVER_REJECTED, TOO_OLD, PLAYER_NOT_ALLOWED, NO_METADATA,
 }
 
 /** Result of the last send attempt – shown in the queue so nothing waits silently. */
@@ -49,6 +49,8 @@ class ScrobbleRepository(
     private val errorText: (Throwable) -> String = { it.message ?: it.javaClass.simpleName },
     /** (username, api key, api secret, session key) – overridable for tests. */
     private val sessionProvider: (suspend () -> Session?)? = null,
+    /** (artist, album, track) sent → as Last.fm corrected it; the player cover follows. */
+    private val onCorrected: (Triple<String, String, String>, Triple<String, String, String>) -> Unit = { _, _ -> },
 ) {
     data class Session(val username: String, val apiKey: String, val secret: String, val sessionKey: String)
 
@@ -202,6 +204,8 @@ class ScrobbleRepository(
                             val cover = if (album.isNotBlank()) runCatching { scrobbleDao.albumImage(artist, album) }.getOrNull() else null
                             accepted += ScrobbleEntity(uts = q.uts, artist = artist, album = album, track = r.track ?: q.track, imageUrl = cover)
                             queueDao.delete(listOf(q.id))
+                            val corrected = Triple(artist, album, r.track ?: q.track)
+                            if (corrected != Triple(q.artist, q.album, q.track)) runCatching { onCorrected(Triple(q.artist, q.album, q.track), corrected) }
                             resolveLog(q.artist, q.track, LogStatus.SENT, LogReason.OK,
                                 (r.track ?: q.track).takeIf { artist != q.artist || it != q.track }?.let { "→ $artist – $it" })
                         }

@@ -1015,6 +1015,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         com.scrobblestats.app.data.Reports.setReminder(getApplication(), on)
     }
 
+    /** Shows the evening reminder / weekly report right now – to check that notifications arrive. */
+    fun testReport(weekly: Boolean) {
+        com.scrobblestats.app.data.Reports.runNow(getApplication(), if (weekly) com.scrobblestats.app.data.Reports.ACTION_WEEKLY else com.scrobblestats.app.data.Reports.ACTION_REMINDER, test = true)
+        _messages.tryEmit(str(R.string.notif_test_sent))
+    }
+
     fun setWeeklyReport(on: Boolean) = viewModelScope.launch {
         settings.setWeeklyReport(on)
         com.scrobblestats.app.data.Reports.setWeekly(getApplication(), on)

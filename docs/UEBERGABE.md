@@ -27,6 +27,25 @@ Für eine neue Claude-Sitzung: zuerst `docs/ENTWICKLUNG.md` lesen, dann diese Da
 | Sync/Datenqualität: wie weit die Historie reicht, Verlauf nur ab lückenloser Historie, Hinweise | `SyncStatus.syncedFromUts`, `StatsSnapshot.curveFromUts`, `CoverageNote` |
 | Room v4: `track_length`, `scrobble_log` (Migration 3→4, `MigrationTest.v3ToV4KeepsEverything`) | `data/local/Database.kt` |
 
+### Nach Test-APK „1.5.0 komplett“ (Rückmeldung des Nutzers: „scheint sonst alles zu passen“)
+
+| Problem | Ursache → Lösung | Wo |
+|---|---|---|
+| „Zuletzt“: keine Cover bei Songs, die es nur auf YouTube Music gibt („Läuft gerade“ hatte sie) | „Läuft gerade“ nutzt das Cover aus der Medien-Sitzung, „Zuletzt“ nur Last.fm/Deezer/iTunes/MB – die kennen solche Songs nicht → Player-Cover wird dauerhaft gespeichert (`filesDir/player_art`, 300 px, max. 4000, Schlüssel Song + Album, Original- und korrigierte Namen, folgt Last.fm-Korrekturen) und überall zuerst genutzt. Gilt für Songs, die **ab jetzt** mit Live-Modus laufen. | `data/PlayerArtStore.kt`, `ArtworkRepository.local`, `Artwork` in `Common.kt`, `MediaWatcherService` |
+| Abend-Erinnerung / Wochenbericht kamen nicht | Periodische WorkManager-Jobs (24 h / 7 Tage) drifteten und wurden von Doze stundenlang verschoben; der Wochenbericht wertete montags die neue, leere Woche aus; die Erinnerung brauchte die komplette Historie → Wecker (`AlarmManager.setAndAllowWhileIdle`) um 20 Uhr bzw. Sonntag 18 Uhr startet einen einmaligen Job und stellt den nächsten Wecker; nach Neustart/Update/Zeitzonenwechsel neu gestellt (`RECEIVE_BOOT_COMPLETED`); Bericht immer über die Woche, die am Sonntag endete; Serie aus den lokalen Tagen; Knöpfe „Erinnerung/Wochenbericht testen“; Einträge im Protokoll („report“) | `data/ReportWorkers.kt` (`Reports`, `ReportAlarmReceiver`), `NotificationsCard` |
+| Diagnose: „Player nicht erkannt“ fehlte | Freigegebener Player spielt ohne Titel/Künstler → Eintrag `NO_METADATA` (höchstens alle 30 min pro App) | `MediaWatcherService`, `LogReason.NO_METADATA` |
+| Store-Bilder | neu erzeugt (10 Stück EN + DE), Bild 6 = Zeitraumvergleich, Bild 8 = Genre-Entwicklung | `ScreenshotTest.store*`, `fastlane/…/phoneScreenshots`, `assets/zapstore` |
+
+Hinweis für den Nutzer: Die Abend-Erinnerung meldet sich absichtlich **nur**, wenn heute noch nichts gehört wurde und eine Serie läuft.
+
+### Nächste Schritte
+1. Nutzer testet die neue Test-APK (YouTube-Music-Cover in „Zuletzt“, Erinnerung/Wochenbericht testen, iTunes-Cover einschalten).
+2. **Erst wenn der Nutzer es ausdrücklich sagt:** Release nach `docs/ENTWICKLUNG.md` (frische Kopie, `--no-build-cache`,
+   zweite Kopie ohne Schlüssel, `apksigcopier compare`), PR nach `main` mit Merge-Commit, GitHub-Release `v1.5.0`
+   (`ScrobbleStats-1.5.0.apk`, Target = Release-Branch), Zapstore (`zsp`, Nutzer erlaubt es ausdrücklich), F-Droid-Quelle
+   (`scrobble-stats-fdroid`, Schlüssel aus `PRIVAT-GEHEIM/fdroid-repo`, `fdroid update` + `fdroid lint`).
+3. Changelog `fastlane/metadata/android/*/changelogs/8.txt` vor dem Release noch einmal mit dem Nutzer abstimmen (max. 500 Zeichen).
+
 ### Bauumgebung (Erkenntnisse 1.5)
 - Maven Central drosselt stark (429). Hilfreich: `~/.gradle/gradle.properties` mit
   `systemProp.org.gradle.internal.repository.max.retries=25`, `systemProp.org.gradle.internal.repository.initial.backoff=6000`,

@@ -186,13 +186,18 @@ val LocalArtworkEnabled = androidx.compose.runtime.compositionLocalOf { true }
  */
 @Composable
 fun Artwork(url: String?, fallbackText: String, modifier: Modifier = Modifier, circle: Boolean = false, lookup: com.scrobblestats.app.data.ArtKey? = null) {
-    val repo = LocalArtwork.current.takeIf { LocalArtworkEnabled.current }
+    val all = LocalArtwork.current
+    val enabled = LocalArtworkEnabled.current
     var failed by androidx.compose.runtime.remember(url) { androidx.compose.runtime.mutableStateOf(false) }
-    if (lookup != null && repo != null && (url.isNullOrBlank() || failed)) {
-        val found by androidx.compose.runtime.produceState(repo.cached(lookup), lookup.id) { value = repo.resolve(lookup) }
+    if (lookup != null && all != null && (url.isNullOrBlank() || failed)) {
+        // 1. the player's own cover stored on this device (YouTube Music & co.), 2. online sources if switched on
+        val initial = all.local(lookup) ?: if (enabled) all.cached(lookup) else null
+        val found by androidx.compose.runtime.produceState(initial, lookup.id, enabled) {
+            value = all.local(lookup) ?: if (enabled) all.resolve(lookup) else null
+        }
         ArtworkImage(found, fallbackText, modifier, circle)
     } else {
-        ArtworkImage(url, fallbackText, modifier, circle, onError = if (lookup != null && repo != null) { { failed = true } } else null)
+        ArtworkImage(url, fallbackText, modifier, circle, onError = if (lookup != null && all != null) { { failed = true } } else null)
     }
 }
 

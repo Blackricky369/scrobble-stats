@@ -71,7 +71,10 @@ class UpdateReceiver : android.content.BroadcastReceiver() {
         // some phones reset "battery: unrestricted" on updates – check and ask to fix it
         val pending = goAsync()
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
-            try { runCatching { BatteryCheck.afterUpdate(context.applicationContext) } } finally { pending.finish() }
+            try {
+                runCatching { BatteryCheck.afterUpdate(context.applicationContext) }
+                runCatching { com.scrobblestats.app.data.Reports.reschedule(context.applicationContext) }
+            } finally { pending.finish() }
         }
     }
 }

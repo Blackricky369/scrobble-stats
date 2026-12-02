@@ -119,12 +119,17 @@ class AppContainer(context: Context) {
     val exporter = Exporter(database.scrobbleDao())
     val stats = StatsRepository(database.scrobbleDao(), lastFm, settings)
     val tags = TagRepository(database, lastFm)
-    val scrobbles = ScrobbleRepository(settings, lastFm, database, errors::of)
+    val scrobbles = ScrobbleRepository(settings, lastFm, database, errors::of, onCorrected = { a, b ->
+        com.scrobblestats.app.data.PlayerArtStore.keysFor(a.first, a.second, a.third).zip(com.scrobblestats.app.data.PlayerArtStore.keysFor(b.first, b.second, b.third))
+            .forEach { (from, to) -> playerArt.copy(from, to) }
+    })
     val trackInfo = TrackInfoRepository(database, deezer, lastFm, context.cacheDir)
+    val playerArt = com.scrobblestats.app.data.PlayerArtStore(File(context.filesDir, "player_art"))
     val artwork = com.scrobblestats.app.data.ArtworkRepository(
         database.infoCacheDao(), deezer, sources = { settings.artSources.first() },
         itunes = com.scrobblestats.app.data.remote.ItunesClient(okHttp),
         musicBrainz = com.scrobblestats.app.data.remote.MusicBrainzClient(okHttp),
+        playerArt = playerArt,
     )
     val insights = com.scrobblestats.app.data.InsightsRepository(database, stats, tags, settings)
     val storage = StorageManager(context, database, trackInfo, scrobbles, okHttp)

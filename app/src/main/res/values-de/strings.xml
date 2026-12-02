@@ -445,7 +445,7 @@
     <string name="artist_streaks_sub">Die meisten Tage am Stück mit demselben Künstler</string>
     <string name="artist_streak_running">läuft</string>
     <string name="reminder_toggle">Erinnerung am Abend</string>
-    <string name="reminder_toggle_sub">Um 20 Uhr, wenn du noch nichts gehört hast und deine Serie enden würde.</string>
+    <string name="reminder_toggle_sub">Um 20 Uhr – nur wenn du heute noch nichts gehört hast und deine Serie enden würde. Sonst bleibt sie still.</string>
     <string name="reminder_title">Deine Serie ist in Gefahr</string>
     <string name="reports_channel_name">Berichte &amp; Erinnerungen</string>
     <string name="report_title">Deine Musikwoche</string>
@@ -455,7 +455,7 @@
     <string name="report_new_artists">%1$s neue Künstler</string>
     <string name="report_active_days">An %1$d von 7 Tagen aktiv</string>
     <string name="weekly_toggle">Wochenbericht</string>
-    <string name="weekly_toggle_sub">Benachrichtigung am Sonntagabend mit deiner Woche in Zahlen.</string>
+    <string name="weekly_toggle_sub">Sonntag um 18 Uhr: die vergangene Woche in Zahlen.</string>
     <string name="notifications_title">Benachrichtigungen</string>
     <string name="notifications_denied">Benachrichtigungen sind für diese App blockiert.</string>
     <string name="notifications_allow">Erlauben</string>

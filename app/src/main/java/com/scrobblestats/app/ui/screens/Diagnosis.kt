@@ -92,6 +92,7 @@ fun reasonText(reason: LogReason, detail: String?): String = when (reason) {
     LogReason.SERVER_REJECTED -> stringResource(R.string.diag_r_rejected, detail ?: "?")
     LogReason.TOO_OLD -> stringResource(R.string.queue_too_old)
     LogReason.PLAYER_NOT_ALLOWED -> stringResource(R.string.diag_r_player)
+    LogReason.NO_METADATA -> stringResource(R.string.diag_r_no_metadata)
 }
 
 @Composable

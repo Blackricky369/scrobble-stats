@@ -23,7 +23,12 @@ class ArtworkRepository(
     private val itunes: ItunesClient? = null,
     private val musicBrainz: MusicBrainzClient? = null,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Covers player apps delivered on this device (live mode) – checked first, works offline. */
+    private val playerArt: com.scrobblestats.app.data.PlayerArtStore? = null,
 ) {
+    /** The player's own cover for [key], if live mode saw the track (no network, no setting needed). */
+    fun local(key: ArtKey): String? = playerArt?.local(key)
+
     private val memory = object : LinkedHashMap<String, String>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > MEMORY_MAX
     }
@@ -33,6 +38,7 @@ class ArtworkRepository(
     fun cached(key: ArtKey): String? = synchronized(memory) { memory[key.id] }?.ifEmpty { null }
 
     suspend fun resolve(key: ArtKey): String? {
+        local(key)?.let { return it }
         val src = sources()
         if (!src.any) return null // checked first: nothing is looked up once all sources are off
         synchronized(memory) { memory[key.id] }?.takeIf { usable(it, src) }?.let { return it.ifEmpty { null } }
@@ -130,7 +136,8 @@ sealed interface ArtKey {
         override val id get() = "a:" + name.trim().lowercase()
     }
 
-    data class Album(val artist: String, val album: String) : ArtKey {
+    /** [track]: only for the player covers on this device (an album key also finds the track's cover). */
+    data class Album(val artist: String, val album: String, val track: String? = null) : ArtKey {
         override val id get() = "l:" + artist.trim().lowercase() + "\u0000" + album.trim().lowercase()
     }
 
@@ -141,6 +148,6 @@ sealed interface ArtKey {
     companion object {
         /** Cover for a scrobble without one: by album if known, else by track. */
         fun forScrobble(artist: String, album: String?, track: String): ArtKey =
-            if (!album.isNullOrBlank()) Album(artist, album) else Track(artist, track)
+            if (!album.isNullOrBlank()) Album(artist, album, track) else Track(artist, track)
     }
 }

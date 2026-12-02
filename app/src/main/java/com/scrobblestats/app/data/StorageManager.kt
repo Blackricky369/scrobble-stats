@@ -51,6 +51,7 @@ class StorageManager(
     suspend fun cleanUp() = withContext(Dispatchers.IO) {
         runCatching { trackInfo.cleanUp() }
         runCatching { scrobbles.cleanUp() }
+        runCatching { com.scrobblestats.app.data.PlayerArtStore(File(context.filesDir, "player_art")).cleanUp() }
     }
 
     /** "Clear cache": images, HTTP responses, song infos and genre tags – the history stays. */
