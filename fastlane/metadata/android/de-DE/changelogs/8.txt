@@ -1,0 +1,7 @@
+• Neu: Zeiträume frei vergleichen, Hörsessions, Genre-Entwicklung, Scrobble-Diagnose
+• Jahresrückblick: Aufsteiger, Wiederentdecktes, Genres, Hörzeit aus Songlängen
+• Verlauf filtern (Datum, Künstler, Album, Häufigkeit), Teilen-Karten
+• „Dieser Monat“, Sperrbildschirm-Steuerung, Cover von iTunes/MusicBrainz (optional)
+• Widget: Knöpfe in jeder Größe erreichbar
+• Hinweis, wenn ein Update die Akku-Einstellung zurücksetzt
+• Scrobbeln standardmäßig aus

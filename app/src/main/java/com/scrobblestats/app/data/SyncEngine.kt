@@ -72,8 +72,11 @@ class SyncEngine(
 
     suspend fun refreshStatus() {
         val m = settings.currentMarkers()
-        _status.update { it.copy(localCount = dao.count(), fullHistory = m.fullHistory, lastSyncMs = m.lastSyncMs) }
+        _status.update { it.copy(localCount = dao.count(), fullHistory = m.fullHistory, lastSyncMs = m.lastSyncMs, syncedFromUts = syncedFrom(m)) }
     }
+
+    /** Oldest point of the gap-free local history. */
+    private suspend fun syncedFrom(m: SyncMarkers): Long? = if (m.fullHistory) dao.oldestUts() else m.oldestUts.takeIf { it > 0 }
 
     /** @return true when the sync finished without errors. */
     suspend fun sync(): Boolean {
@@ -122,7 +125,7 @@ class SyncEngine(
             settings.updateMarkers(lastSyncMs = System.currentTimeMillis())
             val m = settings.currentMarkers()
             _status.update {
-                it.copy(running = false, phase = SyncPhase.IDLE, localCount = dao.count(), fullHistory = m.fullHistory, lastSyncMs = m.lastSyncMs)
+                it.copy(running = false, phase = SyncPhase.IDLE, localCount = dao.count(), fullHistory = m.fullHistory, lastSyncMs = m.lastSyncMs, syncedFromUts = syncedFrom(m))
             }
             runCatching { onSynced() }
             return true

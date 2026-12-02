@@ -80,6 +80,7 @@ class TrackInfoRepository(
                     entry = entry.copy(track = tt, album = album, artist = art)
                 }
                 if (entry != cached) cache.put(InfoCacheEntity(SRC_DEEZER, key, encodeDeezer(entry), System.currentTimeMillis()))
+                entry.track?.durationSec?.let { rememberLength(artist, track, it, SRC_DEEZER) }
                 ui = ui.copy(deezer = entry.track, album = entry.album, artist = entry.artist, notFound = entry.found == false)
             } catch (c: CancellationException) {
                 throw c
@@ -92,10 +93,10 @@ class TrackInfoRepository(
             onUpdate(ui)
         }
 
-        // ---- Last.fm (cached for a day, older data is used offline)
-        if (InfoGroup.LASTFM in groups && apiKey != null && username != null &&
-            (InfoField.TAGS in enabled || InfoField.LISTENERS in enabled || InfoField.YOUR_PLAYS in enabled)
-        ) {
+        // ---- Last.fm (cached for a day, older data is used offline). Also when Deezer does not know
+        // the song (e.g. only on YouTube Music): then Last.fm's facts stand in for Deezer's.
+        val deezerMissing = ui.deezer == null
+        if (apiKey != null && username != null && (deezerMissing || enabled.any { it in LASTFM_FIELDS })) {
             val cachedRaw = cache.get(SRC_LASTFM, key)
             val cachedInfo = cachedRaw?.let { decodeLastFm(it.json) }
             val fresh = cachedRaw != null && System.currentTimeMillis() - cachedRaw.fetchedAt < LASTFM_TTL_MS
@@ -110,6 +111,7 @@ class TrackInfoRepository(
                 cachedInfo
             }
             ui = ui.copy(lastFm = info)
+            if (ui.deezer?.durationSec == null) info?.durationSec?.let { rememberLength(artist, track, it, SRC_LASTFM) }
             onUpdate(ui)
         }
 
@@ -160,6 +162,14 @@ class TrackInfoRepository(
         }
     }
 
+    /** Known track lengths feed the listening time and the session durations (1.5). */
+    private suspend fun rememberLength(artist: String, track: String, sec: Int, source: String) {
+        if (sec !in 31..3600) return
+        runCatching {
+            db.trackLengthDao().put(com.scrobblestats.app.data.local.TrackLengthEntity(artist.trim().lowercase(), track.trim().lowercase(), sec, source, System.currentTimeMillis()))
+        }
+    }
+
     private suspend fun cachedOlderThan(key: String, source: String, ageMs: Long): Boolean =
         cache.get(source, key)?.let { System.currentTimeMillis() - it.fetchedAt > ageMs } ?: true
 
@@ -182,6 +192,7 @@ class TrackInfoRepository(
         const val SRC_LASTFM = "lastfm"
         const val SRC_AUDIO = "audio"
         private val DEEZER_GROUPS = setOf(InfoGroup.DEEZER_SONG, InfoGroup.DEEZER_ALBUM, InfoGroup.DEEZER_ARTIST)
+        private val LASTFM_FIELDS = setOf(InfoField.TAGS, InfoField.LISTENERS, InfoField.YOUR_PLAYS, InfoField.GLOBAL_PLAYS, InfoField.ABOUT)
         private const val NOT_FOUND_TTL_MS = 7L * 86_400_000
         private const val LASTFM_TTL_MS = 86_400_000L
         private const val MAX_AGE_MS = 180L * 86_400_000
@@ -246,12 +257,19 @@ class TrackInfoRepository(
             AudioStats(o.d("lufs"), o.d("peak"), o.d("bass"), o.d("low"))
         }.getOrNull()
 
-        fun encodeLastFm(i: LastFmTrackInfo): String =
-            JsonObject(mapOf("tags" to p(i.tags), "plays" to p(i.userPlaycount), "listeners" to p(i.listeners), "loved" to p(i.loved))).toString()
+        fun encodeLastFm(i: LastFmTrackInfo): String = JsonObject(mapOf(
+            "tags" to p(i.tags), "plays" to p(i.userPlaycount), "listeners" to p(i.listeners), "loved" to p(i.loved),
+            "duration" to p(i.durationSec), "global" to p(i.globalPlaycount), "album" to p(i.album), "albumArtist" to p(i.albumArtist),
+            "image" to p(i.imageUrl), "summary" to p(i.summary), "published" to p(i.published), "url" to p(i.url),
+        )).toString()
 
         fun decodeLastFm(raw: String): LastFmTrackInfo? = runCatching {
             val o = Json.parseToJsonElement(raw) as JsonObject
-            LastFmTrackInfo(o.strings("tags").orEmpty(), o.l("plays"), o.l("listeners"), o.b("loved"))
+            LastFmTrackInfo(
+                o.strings("tags").orEmpty(), o.l("plays"), o.l("listeners"), o.b("loved"),
+                durationSec = o.i("duration"), globalPlaycount = o.l("global"), album = o.s("album"), albumArtist = o.s("albumArtist"),
+                imageUrl = o.s("image"), summary = o.s("summary"), published = o.s("published"), url = o.s("url"),
+            )
         }.getOrNull()
     }
 }

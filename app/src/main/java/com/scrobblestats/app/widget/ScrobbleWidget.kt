@@ -62,12 +62,17 @@ class ScrobbleWidget : AppWidgetProvider() {
     }
 }
 
-/** After an update of this app: bind the live mode again and send waiting scrobbles. */
+/** After an update of this app: bind the live mode again, send waiting scrobbles, check the battery setting. */
 class UpdateReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         LiveMedia.ensureBound(context)
         com.scrobblestats.app.scrobble.ScrobbleWorker.enqueue(context, delaySec = 10)
+        // some phones reset "battery: unrestricted" on updates – check and ask to fix it
+        val pending = goAsync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            try { runCatching { BatteryCheck.afterUpdate(context.applicationContext) } } finally { pending.finish() }
+        }
     }
 }
 
@@ -88,6 +93,13 @@ data class WidgetColors(val background: Int, val title: Int, val secondary: Int,
 
 object WidgetUpdater {
     private const val PERIODIC = "widget-refresh"
+
+    /** (min width dp, min height dp, layout) – also checked by the screenshot test in every size. */
+    val WIDGET_SIZES = listOf(
+        Triple(110f, 40f, R.layout.widget_scrobbles_narrow),
+        Triple(270f, 40f, R.layout.widget_scrobbles),
+        Triple(110f, 96f, R.layout.widget_scrobbles_tall),
+    )
 
     /** Refresh every 15 minutes (Android's minimum for periodic work) while a widget exists. */
     fun schedule(context: Context) {
@@ -199,14 +211,9 @@ object WidgetUpdater {
         }
         fun build(layout: Int, controls: Boolean = true) =
             buildViews(context, label, title, subtitle, todayCount, accent, colors, if (controls) playing else null, layout)
-        // Android picks the biggest layout that fits: narrow single row without controls, wide row with, two rows with a control bar.
-        val views = RemoteViews(
-            mapOf(
-                SizeF(180f, 50f) to build(R.layout.widget_scrobbles, controls = false),
-                SizeF(290f, 50f) to build(R.layout.widget_scrobbles),
-                SizeF(180f, 100f) to build(R.layout.widget_scrobbles_tall),
-            )
-        )
+        // Android picks the biggest layout that fits. Every size keeps the controls: narrow row (track +
+        // controls), wide row (+ today's count, refresh), two rows or more (control bar at the bottom).
+        val views = RemoteViews(WIDGET_SIZES.associate { (w, h, layout) -> SizeF(w, h) to build(layout) })
         AppWidgetManager.getInstance(context).updateAppWidget(ids, views)
     }
 }

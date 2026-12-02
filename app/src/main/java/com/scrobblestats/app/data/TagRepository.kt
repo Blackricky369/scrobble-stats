@@ -82,6 +82,10 @@ class TagRepository(private val db: AppDatabase, private val client: LastFmClien
         return profile(tags, top.toMap())
     }
 
+    /** Tags of [names] from the cache only (no requests) – call [ensureTags] first. */
+    suspend fun cachedTags(names: Collection<String>): Map<String, List<ArtistTagEntity>> =
+        names.distinct().chunked(500).flatMap { dao.tagsFor(it) }.groupBy { it.artist }
+
     private val averageCache = HashMap<String, Pair<Long, GenreProfile>>()
 
     /** "Average listener": the most listened artists worldwide or in [country], weighted by listeners. Cached 7 days in memory. */
@@ -158,6 +162,31 @@ class TagRepository(private val db: AppDatabase, private val client: LastFmClien
             }
             val all = sums.values.sum()
             return GenreProfile(if (all > 0) sums.mapValues { it.value / all } else emptyMap(), used)
+        }
+
+        /**
+         * Pure – unit tested. Fine-grained tags behind each broad genre ("drill-down"), weighted like
+         * [profile]: plays × tag weight. Shares are relative within the genre.
+         */
+        fun subGenres(tagsByArtist: Map<String, List<ArtistTagEntity>>, weights: Map<String, Long>, perGenre: Int = 6): Map<Genre, List<com.scrobblestats.app.domain.SubGenre>> {
+            val sums = HashMap<Genre, HashMap<String, Double>>()
+            val labels = HashMap<String, String>()
+            for ((artist, w) in weights) {
+                val seen = HashMap<String, Double>()
+                tagsByArtist[artist].orEmpty().filter { it.weight >= MIN_TAG_WEIGHT }.sortedByDescending { it.weight }.take(TAGS_PER_ARTIST)
+                    .forEach { t ->
+                        val key = normalize(t.tag)
+                        if (key.isEmpty() || key in BLOCKLIST) return@forEach
+                        if (genreOf(key) == null) return@forEach
+                        seen[key] = maxOf(seen[key] ?: 0.0, t.weight.toDouble())
+                        labels.putIfAbsent(key, t.tag.trim())
+                    }
+                seen.forEach { (key, v) -> sums.getOrPut(genreOf(key)!!) { HashMap() }.merge(key, w * v, Double::plus) }
+            }
+            return sums.mapValues { (_, m) ->
+                val total = m.values.sum().takeIf { it > 0 } ?: 1.0
+                m.entries.sortedByDescending { it.value }.take(perGenre).map { com.scrobblestats.app.domain.SubGenre(labels[it.key] ?: it.key, it.value / total) }
+            }
         }
 
         /** Pure aggregation – unit tested. */

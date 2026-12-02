@@ -192,7 +192,7 @@
     <string name="session_secret_missing">API-Secret fehlt</string>
     <string name="session_confirm_in_browser">Im Browser bestätigen und danach zurückkehren.</string>
     <string name="settings_privacy">Datenschutz</string>
-    <string name="settings_privacy_text">Komplett serverlos und frei von Google Play Services: keine Analytics, kein Firebase. API-Key, Secret und Session-Key sind mit AES-256-GCM im Android-Keystore verschlüsselt. Die App verbindet sich nur per HTTPS mit Last.fm (API und Bilder) und Deezer (Song-Infos, Cover, Hörproben) – alle anderen Adressen sind gesperrt. Fehler werden nur lokal protokolliert.</string>
+    <string name="settings_privacy_text">Komplett serverlos und frei von Google Play Services: keine Analytics, kein Firebase. API-Key, Secret und Session-Key sind mit AES-256-GCM im Android-Keystore verschlüsselt. Die App verbindet sich nur per HTTPS mit Last.fm (API und Bilder), Deezer (Song-Infos, Cover, Hörproben) und – nur wenn du sie einschaltest – iTunes und MusicBrainz/Cover Art Archive (Cover). Alle anderen Adressen sind gesperrt. Fehler werden nur lokal protokolliert.</string>
     <string name="logout_button">Abmelden &amp; lokale Daten löschen</string>
     <string name="logout_confirm">Wirklich abmelden? Alle lokal gespeicherten Scrobbles und die Warteschlange werden gelöscht. Einstellungen wie Player-Apps, Song-Infos und Aussehen bleiben.</string>
     <string name="logout">Abmelden</string>
@@ -577,7 +577,7 @@
     <string name="setup_guide_title">Schritt 1: Kostenlosen API-Zugang holen</string>
     <string name="setup_guide_sub">Einmalig, dauert etwa 2 Minuten. Hast du schon API-Key und Shared secret, kannst du direkt zu Schritt 2.</string>
     <string name="setup_guide_1">Öffne das Last.fm-Formular „Create API account“ und melde dich mit deinem Last.fm-Konto an:</string>
-    <string name="setup_guide_2">Fülle es aus: „Contact email“ = deine E-Mail, „Application name“ = z. B. Scrobble Stats. „Application description“ und „Application homepage“ dürfen leer bleiben. Als „Callback URL“ trägst du das hier ein (lange drücken zum Kopieren):</string>
+    <string name="setup_guide_2">Fülle es aus: „Contact email“ = deine E-Mail, „Application name“ = z. B. Scrobble Stats. „Callback URL“ LEER lassen – die Anmeldung funktioniert ohne (eine eingetragene Adresse lässt sie scheitern). „Application description“ und „Application homepage“ dürfen ebenfalls leer bleiben.</string>
     <string name="setup_guide_3">Tippe auf „Submit“. Last.fm zeigt jetzt „API key“ und „Shared secret“ – beide sind 32 Zeichen lang und gehören zusammen. Kopiere sie (lange drücken) in die Felder unten.</string>
     <string name="setup_guide_4">Du hast schon eine API-Anwendung? Key und Secret findest du jederzeit hier (auf den Namen der Anwendung tippen):</string>
     <string name="setup_guide_5">Wähle unten, wie du dich anmeldest. Web-Login: Last.fm öffnet sich im Browser, dort tippst du auf „Yes, allow access“ und kehrst zur App zurück. Mobile-Login: Du gibst dein Last.fm-Passwort direkt ein. Danach kann die App sofort scrobbeln.</string>

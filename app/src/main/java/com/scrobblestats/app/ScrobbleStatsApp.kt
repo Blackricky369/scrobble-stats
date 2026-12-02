@@ -32,9 +32,17 @@ class ScrobbleStatsApp : Application(), SingletonImageLoader.Factory {
         SyncWorker.ensureChannel(this)
         Reports.ensureChannel(this)
         com.scrobblestats.app.widget.LiveMedia.ensureBound(this)
+        com.scrobblestats.app.widget.BatteryCheck.record(this)
         if (com.scrobblestats.app.widget.WidgetUpdater.hasWidgets(this)) com.scrobblestats.app.widget.WidgetUpdater.schedule(this)
         appScope.launch {
             val settings = container.settings
+            settings.migrateVisiblePeriods()
+            // 1.5: track lengths already known from the song info cache feed the listening time
+            val prefs = getSharedPreferences("ui", MODE_PRIVATE)
+            if (!prefs.getBoolean("lengths_imported_v1", false)) {
+                runCatching { container.insights.importLengthsFromCache(container.database.infoCacheDao()) }
+                prefs.edit { putBoolean("lengths_imported_v1", true) }
+            }
             if (settings.currentCredentials() != null && settings.autoSync.first()) {
                 SyncWorker.schedule(this@ScrobbleStatsApp, settings.syncIntervalHours.first())
             }

@@ -73,7 +73,7 @@ class ScrobbleRulesTest {
         val t = PlaybackTracker("p")
         t.update(meta("A"), true, 0, 0)
         val e = t.update(meta("B"), true, 0, 50_000)     // skipped after 50 s
-        assertEquals(listOf(Event.NotCounted(meta("A"), 50_000, 100_000), Event.NowPlaying(meta("B"))), e)
+        assertEquals(listOf(Event.NotCounted(meta("A"), 50_000, 100_000, "p"), Event.NowPlaying(meta("B"))), e)
         val e2 = t.update(meta("C"), true, 0, 160_000)    // B played 110 s → counts on switch
         assertTrue(e2[0] is Event.Scrobble && (e2[0] as Event.Scrobble).meta.track == "B")
         assertTrue(e2[1] is Event.NowPlaying)

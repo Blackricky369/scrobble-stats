@@ -84,7 +84,7 @@ fun NowPlayingCard(np: NowPlaying?, ui: NowPlayingUi, actions: NowPlayingActions
         val item = np ?: return@AnimatedVisibility
         val accent = LocalAccent.current
         val paused = ui.live != null && !ui.live.playing
-        val cover = item.imageUrl ?: ui.info?.deezer?.coverUrl
+        val cover = item.imageUrl ?: ui.info?.deezer?.coverUrl ?: ui.info?.lastFm?.imageUrl
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -207,27 +207,38 @@ private fun TrackInfoSection(info: TrackInfoUi?, enabled: Set<InfoField>, onConf
         InfoField.YOUR_PLAYS to listOfNotNull(info.localPlays, lf?.userPlaycount).maxOrNull()?.fmt(),
         InfoField.FIRST_LISTEN to info.firstListenUts?.let { formatDate(it, "dMMMyyyy") },
         InfoField.LISTENERS to lf?.listeners?.fmt(),
+        InfoField.GLOBAL_PLAYS to lf?.globalPlaycount?.fmt(),
     )
+    // Deezer does not know the song: Last.fm's own facts (length, album, published) stand in.
+    val lastFmFacts: List<Pair<String, String>> = if (d == null && lf != null) listOfNotNull(
+        lf.durationSec?.takeIf { it > 0 && on(InfoField.DURATION) }?.let { stringResource(R.string.info_duration) to dur(it) },
+        lf.album?.let { stringResource(R.string.info_lastfm_album) to (if (lf.albumArtist != null && !lf.albumArtist.equals(lf.album, true)) "${lf.album} · ${lf.albumArtist}" else lf.album) },
+        lf.published?.let { stringResource(R.string.info_published) to it.substringBefore(",").trim() },
+    ) else emptyList()
     var first = true
     InfoGroup.entries.forEach { group ->
         val fields = InfoField.entries.filter { it.group == group && on(it) }
         if (fields.isEmpty()) return@forEach
-        val cells = fields.filter { it != InfoField.CONTRIBUTORS && it != InfoField.TAGS }.mapNotNull { f -> values[f]?.let { f to it } }
+        val cells = fields.filter { it != InfoField.CONTRIBUTORS && it != InfoField.TAGS && it != InfoField.ABOUT }
+            .mapNotNull { f -> values[f]?.let { stringResource(f.labelRes) to it } } +
+            (if (group == InfoGroup.LASTFM) lastFmFacts else emptyList())
+        val about = if (InfoField.ABOUT in fields) lf?.summary else null
         val contributors = if (InfoField.CONTRIBUTORS in fields) d?.contributors?.takeIf { it.isNotEmpty() } else null
         val tags = if (InfoField.TAGS in fields) lf?.tags?.takeIf { it.isNotEmpty() } else null
         val audioPending = group == InfoGroup.AUDIO && info.audioLoading
-        if (cells.isEmpty() && contributors == null && tags == null && !audioPending && !(group == InfoGroup.AUDIO && d != null && d.previewUrl == null)) return@forEach
+        if (cells.isEmpty() && contributors == null && tags == null && about == null && !audioPending && !(group == InfoGroup.AUDIO && d != null && d.previewUrl == null)) return@forEach
         if (!first) { Spacer(Modifier.height(8.dp)); HorizontalDivider(color = Amoled.Outline); Spacer(Modifier.height(8.dp)) }
         first = false
         Text(stringResource(group.labelRes), color = accent, style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(6.dp))
         cells.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (f, v) -> InfoCell(Modifier.weight(1f), stringResource(f.labelRes), v) }
+                row.forEach { (label, v) -> InfoCell(Modifier.weight(1f), label, v) }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         contributors?.let { InfoCell(Modifier.fillMaxWidth().padding(vertical = 3.dp), stringResource(R.string.info_contributors), it.joinToString(", ")) }
+        about?.let { InfoCell(Modifier.fillMaxWidth().padding(vertical = 3.dp), stringResource(R.string.info_about), it) }
         tags?.let {
             Text(stringResource(R.string.info_tags), color = Amoled.TextSecondary, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(4.dp))
@@ -243,7 +254,7 @@ private fun TrackInfoSection(info: TrackInfoUi?, enabled: Set<InfoField>, onConf
     }
     if (info.notFound) {
         Spacer(Modifier.height(6.dp))
-        Text(stringResource(R.string.info_not_found), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(if (lf != null) R.string.info_not_found_lastfm else R.string.info_not_found), color = Amoled.TextMuted, style = MaterialTheme.typography.bodySmall)
     }
     if (info.error != null) {
         Spacer(Modifier.height(6.dp))

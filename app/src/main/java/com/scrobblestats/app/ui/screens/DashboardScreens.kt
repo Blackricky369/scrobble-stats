@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.scrobblestats.app.R
+import com.scrobblestats.app.data.DashCard
 import com.scrobblestats.app.domain.Bucket
 import com.scrobblestats.app.domain.DataSource
 import com.scrobblestats.app.domain.NowPlaying
@@ -66,6 +67,13 @@ fun SourceNote(stats: StatsSnapshot?) {
         else -> stringResource(R.string.source_api)
     }
     Text(text, color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
+    // 1.5: say clearly when curves rest on incomplete local data
+    stats.curveFromUts?.let { from ->
+        Text(
+            if (from >= stats.range.toUts) stringResource(R.string.source_curve_none) else stringResource(R.string.source_curve_from, com.scrobblestats.app.ui.components.formatDate(from, "dMMMyyyy")),
+            color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
 }
 
 @Composable
@@ -85,6 +93,8 @@ fun OverviewScreen(
     /** Replaces the simple banner (own profile: controls, ♥ and song infos). */
     nowPlayingSlot: (@Composable () -> Unit)? = null,
     onOpenStreaks: (() -> Unit)? = null,
+    /** Cards switched off in the settings. */
+    hidden: Set<DashCard> = emptySet(),
 ) {
     val label = periodLabel(period, custom)
     ScrollPage {
@@ -93,20 +103,20 @@ fun OverviewScreen(
         KpiGrid(stats?.kpis, period)
         if (showSourceNote) SourceNote(stats)
         extra?.invoke()
-        if (onOpenReview != null) ReviewBanner(onOpenReview)
-        streaks?.let { com.scrobblestats.app.ui.components.StreakCard(it, onOpenStreaks, onOpenItem) }
-        AppCard {
+        if (onOpenReview != null && DashCard.REVIEW !in hidden) ReviewBanner(onOpenReview)
+        if (DashCard.STREAKS !in hidden) streaks?.let { com.scrobblestats.app.ui.components.StreakCard(it, onOpenStreaks, onOpenItem) }
+        if (DashCard.TOP_ARTISTS !in hidden) AppCard {
             SectionTitle(stringResource(R.string.section_top_artists), stringResource(R.string.section_top_artists_sub, label))
             BubbleChart(stats?.topArtists.orEmpty(), onOpen = onOpenItem)
         }
-        if (showTimeline) AppCard {
+        if (showTimeline && DashCard.TIMELINE !in hidden) AppCard {
             SectionTitle(
                 stringResource(R.string.section_timeline),
                 stringResource(R.string.section_timeline_sub, stringResource((stats?.bucket ?: Bucket.DAY).labelRes), label),
             )
             TimelineChart(stats?.timeline.orEmpty(), stats?.bucket ?: Bucket.DAY)
         }
-        AppCard {
+        if (DashCard.DISTRIBUTION !in hidden) AppCard {
             SectionTitle(stringResource(R.string.section_distribution), stringResource(R.string.section_distribution_sub))
             val other = stringResource(R.string.other)
             DonutChart(stats?.let { buildSlices(it.topArtists, it.kpis.scrobbles, other) }.orEmpty())
@@ -123,6 +133,10 @@ fun AnalysisScreen(
     onOpenItem: ((RankedItem) -> Unit)?,
     genre: com.scrobblestats.app.domain.GenreUi? = null,
     onGenreScope: (com.scrobblestats.app.domain.AverageScope) -> Unit = {},
+    hidden: Set<DashCard> = emptySet(),
+    /** Entry points to the further analyses (1.5). */
+    top: (@Composable () -> Unit)? = null,
+    onShareGenres: ((com.scrobblestats.app.domain.GenreProfile) -> Unit)? = null,
 ) {
     val label = periodLabel(period, custom)
     val weekdayShort = stringArrayResource(R.array.weekdays_short)
@@ -130,23 +144,24 @@ fun AnalysisScreen(
     val hourFormat = stringResource(R.string.hour_range)
     ScrollPage {
         val note = if (stats != null && stats.source == DataSource.API) stringResource(R.string.note_synced_only) else ""
-        AppCard {
+        top?.invoke()
+        if (DashCard.TAG_CLOUD !in hidden) AppCard {
             SectionTitle(stringResource(R.string.section_tag_cloud), stringResource(R.string.section_tag_cloud_sub, label))
             TagCloudContent(tags)
         }
-        com.scrobblestats.app.ui.components.GenreCard(genre, label, onGenreScope)
-        AppCard {
+        if (DashCard.GENRE_RADAR !in hidden) com.scrobblestats.app.ui.components.GenreCard(genre, label, onGenreScope, onShare = onShareGenres)
+        if (DashCard.HOURS !in hidden) AppCard {
             SectionTitle(stringResource(R.string.section_hours), stringResource(R.string.section_hours_sub) + note)
             RhythmBars(
                 stats?.hourly ?: IntArray(24), (0..23).map { "$it" }, tickEvery = 3,
                 detailLabel = { hourFormat.format(it, it) },
             )
         }
-        AppCard {
+        if (DashCard.WEEKDAYS !in hidden) AppCard {
             SectionTitle(stringResource(R.string.section_weekdays), stringResource(R.string.section_weekdays_sub) + note)
             RhythmBars(stats?.weekday ?: IntArray(7), weekdayShort.toList(), tickEvery = 1, detailLabel = { weekdayLong[it] })
         }
-        AppCard {
+        if (DashCard.TOP_ALBUMS !in hidden) AppCard {
             SectionTitle(stringResource(R.string.section_top_albums), stringResource(R.string.section_top_albums_sub, label))
             AlbumGrid(stats?.topAlbums.orEmpty(), onOpen = onOpenItem)
         }

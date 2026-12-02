@@ -52,6 +52,39 @@ class MigrationTest {
         }
     }
 
+    /** Schema of version 1.4 (database version 3): v2 plus queue, info cache and two indices. */
+    private fun createV3(file: File, scrobbles: Int) {
+        createV2(file, scrobbles)
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("CREATE TABLE IF NOT EXISTS `scrobble_queue` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uts` INTEGER NOT NULL, `artist` TEXT NOT NULL, `track` TEXT NOT NULL, `album` TEXT NOT NULL, `albumArtist` TEXT NOT NULL, `durationSec` INTEGER NOT NULL, `player` TEXT NOT NULL, `status` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, `lastError` TEXT, `createdAt` INTEGER NOT NULL)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobble_queue_uts` ON `scrobble_queue` (`uts`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `info_cache` (`source` TEXT NOT NULL, `key` TEXT NOT NULL, `json` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`source`, `key`))")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobbles_artist_track` ON `scrobbles` (`artist`, `track`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_scrobbles_artist_album` ON `scrobbles` (`artist`, `album`)")
+            db.execSQL("INSERT INTO scrobble_queue (uts, artist, track, album, albumArtist, durationSec, player, status, attempts, lastError, createdAt) VALUES (5, 'A', 'T', '', '', 200, 'p', 0, 0, NULL, 1)")
+            db.execSQL("INSERT INTO info_cache VALUES ('deezer', 'a', '{}', 1)")
+            db.version = 3
+        }
+    }
+
+    @Test fun v3ToV4KeepsEverything() = runBlocking {
+        val file = fresh("migration-v3.db")
+        createV3(file, 1200)
+        val room = open(file)
+        assertEquals(1200L, room.scrobbleDao().count())
+        assertEquals(1, room.queueDao().count())
+        assertEquals(1, room.infoCacheDao().count())
+        assertEquals(1, room.tagDao().tagsFor(listOf("Seether")).size)
+        // new tables work
+        room.trackLengthDao().put(com.scrobblestats.app.data.local.TrackLengthEntity("seether", "fine again 3", 263, "deezer", 1))
+        assertEquals(263, room.trackLengthDao().get("seether", "fine again 3")?.seconds)
+        assertEquals(1, room.trackLengthDao().forRange(0, Long.MAX_VALUE).size)
+        room.scrobbleLogDao().insert(com.scrobblestats.app.data.local.ScrobbleLogEntry(at = 1, artist = "A", track = "T", player = "p", status = "SENT", reason = "OK"))
+        room.close()
+        open(file).apply { assertEquals(1200L, scrobbleDao().count()); close() }
+        Unit
+    }
+
     private fun open(file: File) = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath)
         .addMigrations(*AppDatabase.MIGRATIONS).allowMainThreadQueries().build()
 

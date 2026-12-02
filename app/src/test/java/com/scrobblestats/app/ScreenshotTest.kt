@@ -126,7 +126,7 @@ class ScreenshotTest {
         val r = repo.yearReview(LocalDate.now().year)
         review = r.copy(topArtists = r.topArtists.take(5), topGenres = cloud!!.words.take(5).map { it.label })
         // Artist pictures and covers Last.fm lacks come from Deezer – resolve them now, like the app does lazily.
-        val artRepo = com.scrobblestats.app.data.ArtworkRepository(db.infoCacheDao(), com.scrobblestats.app.data.remote.DeezerClient(OkHttpClient()), enabled = { true })
+        val artRepo = com.scrobblestats.app.data.ArtworkRepository(db.infoCacheDao(), com.scrobblestats.app.data.remote.DeezerClient(OkHttpClient()), sources = { com.scrobblestats.app.data.ArtSources(true, false, false) })
         val keys = buildList {
             snapshots.values.forEach { snap -> snap.topArtists.take(25).forEach { add(com.scrobblestats.app.data.ArtKey.Artist(it.name)) } }
             add(com.scrobblestats.app.data.ArtKey.Artist(detail!!.name))
@@ -329,7 +329,7 @@ class ScreenshotTest {
                         }
                     }
                 }
-                7 -> Column(Modifier.padding(horizontal = 6.dp)) { com.scrobblestats.app.ui.components.GenreCard(genreUi, if (de) "Gesamte Zeit" else "All time") {} }
+                7 -> Column(Modifier.padding(horizontal = 6.dp)) { com.scrobblestats.app.ui.components.GenreCard(genreUi, if (de) "Gesamte Zeit" else "All time", {}) }
                 8 -> com.scrobblestats.app.ui.screens.StreaksScreen(com.scrobblestats.app.ui.screens.StreaksUi(streakDetails, false), true, {}, {}, {})
                 9 -> ReviewScreen(ReviewUi(listOf(review!!.year), review!!.year, review), {}, {}, {})
                 else -> SetupScreen(SetupState(), { _, _, _, _, _ -> }, language = if (de) AppLanguage.GERMAN else AppLanguage.ENGLISH)
@@ -443,8 +443,10 @@ class ScreenshotTest {
             appearanceExtra = { AppearanceExtras(light, {}, setOf(Period.D7, Period.D30, Period.ALL)) {} },
             afterSync = {
                 com.scrobblestats.app.ui.screens.ScrobbleCard(com.scrobblestats.app.ui.screens.ScrobbleSettingsUi(true, true, true, players, 3), {}, {}, {}, {})
-                com.scrobblestats.app.ui.screens.InfoFieldsCard(setOf(com.scrobblestats.app.domain.InfoField.ISRC), true, {}) {}
-                com.scrobblestats.app.ui.screens.NotificationsCard(true, false, {}, {})
+                com.scrobblestats.app.ui.screens.InfoFieldsCard(setOf(com.scrobblestats.app.domain.InfoField.ISRC)) {}
+                com.scrobblestats.app.ui.screens.PictureSourcesCard(com.scrobblestats.app.data.ArtSources(true, false, false), {}, {}, {})
+                com.scrobblestats.app.ui.screens.FeaturesCard(emptySet(), true, true, true, {}, {}, {}, {})
+                com.scrobblestats.app.ui.screens.NotificationsCard(true, false, {}, {}, false, {})
             },
             beforePrivacy = {
                 com.scrobblestats.app.ui.screens.BackupCard({}, {})

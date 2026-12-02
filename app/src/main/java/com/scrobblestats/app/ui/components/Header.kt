@@ -169,7 +169,7 @@ fun KpiGrid(kpis: Kpis?, period: Period) {
     val prev = k?.previous
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (prev != null) {
-            Text(stringResource(R.string.kpi_compare_hint), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(if (period == Period.MONTH) R.string.kpi_compare_hint_month else R.string.kpi_compare_hint), color = Amoled.TextMuted, style = MaterialTheme.typography.labelSmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             KpiTile(
